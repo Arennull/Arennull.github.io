@@ -1,10 +1,9 @@
-import { chunkChars, chunkingQuestions, chunkingText, concepts } from '../../content/games';
 import { knowledge } from '../../content/knowledge';
 import { queries } from '../../content/queries';
+import { echoes, runes } from '../../content/runes';
 import raw from '../data/brain.json';
-import { chunkText, type Chunk } from './chunker';
 import { LANGS } from './types';
-import type { BrainData, Concept, KnowledgeNode, Lang, PreparedQuery } from './types';
+import type { BrainData, KnowledgeNode, Lang, PreparedQuery, Rune } from './types';
 import { buildLexicalIndex, rrf, type LexicalIndex } from './lexical';
 import { decodeVec, meanVec, rank, topK, type Scored, type Vec } from './vector';
 
@@ -50,14 +49,19 @@ export const embeddedQueries: EmbeddedQuery[] = data.queries.map((q) => ({
   vec: decodeVec(q.vec),
 }));
 
-export interface EmbeddedConcept {
-  concept: Concept;
+export interface EmbeddedRune {
+  rune: Rune;
   vec: Vec;
 }
 
-export const embeddedConcepts: EmbeddedConcept[] = data.concepts.map((c) => ({
-  concept: byId(concepts, c.id, 'concept'),
-  vec: decodeVec(c.vec),
+export const embeddedRunes: EmbeddedRune[] = data.runes.map((r) => ({
+  rune: byId(runes, r.id, 'rune'),
+  vec: decodeVec(r.vec),
+}));
+
+export const embeddedEchoes: EmbeddedRune[] = data.echoes.map((e) => ({
+  rune: byId(echoes, e.id, 'echo'),
+  vec: decodeVec(e.vec),
 }));
 
 export const SEARCH_K = 8;
@@ -121,29 +125,3 @@ export function searchText(text: string, lang: Lang): Retrieval | null {
   if (seeds.length === 0) return null;
   return retrieve(meanVec(seeds.map((s) => s.item.vec)), text, lang);
 }
-
-export function neighbours(neuron: Neuron, k = 4): Scored<Neuron>[] {
-  return rank(neuron.vec, neurons, vecOf)
-    .filter((s) => s.item.index !== neuron.index)
-    .slice(0, k);
-}
-
-export interface LabChunk extends Chunk {
-  vec: Vec;
-}
-
-export function labChunks(lang: Lang, size: number, overlap: number): LabChunk[] {
-  const config = data.chunking[lang].configs.find((c) => c.size === size && c.overlap === overlap);
-  if (!config) throw new Error(`No precomputed chunking for size ${size}, overlap ${overlap}`);
-  const chunks = chunkText(chunkingText[lang], chunkChars(lang, size), overlap);
-  if (chunks.length !== config.vecs.length) {
-    throw new Error('brain.json is stale: chunk count changed. Run build:brain.');
-  }
-  return chunks.map((chunk, i) => ({ ...chunk, vec: decodeVec(config.vecs[i]!) }));
-}
-
-export function labQuestionVec(lang: Lang, id: string): Vec {
-  return decodeVec(byId(data.chunking[lang].questions, id, 'lab question').vec);
-}
-
-export { chunkingQuestions, chunkingText };

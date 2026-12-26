@@ -1,3 +1,5 @@
+import type { PlaceId } from '../game/places';
+
 /** The shape of the valley. North is -z, east is +x, and heights are in metres. */
 
 export type Spot = readonly [x: number, z: number];
@@ -17,6 +19,18 @@ export const HOUSES = [
 ];
 export const START: Spot = [-20, 34];
 export const BEACON: Spot = [46, -34];
+
+/** Where each thing stands, and where the traveller stops to look at it. */
+export const SITES: Record<PlaceId, { at: Spot; stop: Spot }> = {
+  village: { at: [-29, 41], stop: [-26, 38] },
+  forest: { at: [-64, -24], stop: [-62, -13] },
+  archive: { at: [-52, -96], stop: [-52, -84] },
+  tower: { at: [64, 46], stop: [55, 40] },
+  golems: { at: [66, -92], stop: [62, -80] },
+  forge: { at: [-60, 104], stop: [-60, 94] },
+  hall: { at: [38, 96], stop: [40, 85] },
+  summit: { at: BEACON, stop: [42, -28] },
+};
 /** Where the road crosses the river. */
 export const BRIDGE_Z = 14;
 
@@ -72,24 +86,32 @@ export const BRIDGE_HEIGHT = 1.9;
 const BRIDGE_REACH = 11;
 const BRIDGE_HALF_WIDTH = 1.9;
 
-export const ROAD: Spot[] = [
-  [-60, 62],
-  VILLAGE,
-  START,
-  [BRIDGE[0] - 13, BRIDGE_Z],
-  [BRIDGE[0] + 13, BRIDGE_Z],
-  [30, 0],
-  [26, -20],
-  [36, -30],
-  BEACON,
+/** Paths of the kingdom. The first one is the road from the village to the great beacon. */
+export const ROADS: Spot[][] = [
+  [
+    VILLAGE,
+    START,
+    [BRIDGE[0] - 13, BRIDGE_Z],
+    [BRIDGE[0] + 13, BRIDGE_Z],
+    [30, 0],
+    [26, -20],
+    [36, -30],
+    BEACON,
+  ],
+  [VILLAGE, [-52, 24], [-58, 4], SITES.forest.stop, [-54, -28], [-58, -56], SITES.archive.stop],
+  [VILLAGE, [-46, 62], [-62, 78], SITES.forge.stop],
+  [[BRIDGE[0] + 13, BRIDGE_Z], [42, 26], SITES.tower.stop, [54, 62], SITES.hall.stop],
+  [[26, -20], [28, -46], [50, -66], SITES.golems.stop],
 ];
+/** The same paths, as straight stretches. */
+export const STRETCHES: [Spot, Spot][] = ROADS.flatMap((road) =>
+  road.slice(1).map((to, i): [Spot, Spot] => [road[i]!, to]),
+);
 
 /** Distance from a point to the road. */
 export function roadDistance(x: number, z: number): number {
   let best = Infinity;
-  for (let i = 0; i < ROAD.length - 1; i++) {
-    const [ax, az] = ROAD[i]!;
-    const [bx, bz] = ROAD[i + 1]!;
+  for (const [[ax, az], [bx, bz]] of STRETCHES) {
     const [dx, dz] = [bx - ax, bz - az];
     const t = clamp01(((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz));
     best = Math.min(best, Math.hypot(x - ax - dx * t, z - az - dz * t));
@@ -107,8 +129,8 @@ const flatten = (
   far: number,
 ) => mix(to, h, smoothstep(near, far, Math.hypot(x - at[0], z - at[1])));
 
-/** Height of the ground. */
-export function ground(x: number, z: number): number {
+/** The ground as it would be if nobody had built on it. */
+function wild(x: number, z: number): number {
   let h = 2.2 + 5.5 * layered(x * 0.022, z * 0.022, 3, soft);
 
   // Mountains close the valley on every side, highest to the north.
@@ -121,7 +143,20 @@ export function ground(x: number, z: number): number {
   const hill = Math.hypot(x - BEACON[0], z - BEACON[1]);
   h += 16 * Math.exp(-((hill / 27) ** 2));
   h = flatten(h, 21, x, z, BEACON, 4, 24);
-  h = flatten(h, 4.4, x, z, VILLAGE, 13, 27);
+  return flatten(h, 4.4, x, z, VILLAGE, 13, 27);
+}
+
+/** Terraces under what stands in the valley, at the height the ground has there. */
+const TERRACES = (['forest', 'archive', 'tower', 'golems', 'forge', 'hall'] as const).map((id) => {
+  const { at, stop } = SITES[id];
+  const middle: Spot = [(at[0] + stop[0]) / 2, (at[1] + stop[1]) / 2];
+  return { middle, height: Math.max(3, wild(...middle)) };
+});
+
+/** Height of the ground. */
+export function ground(x: number, z: number): number {
+  let h = wild(x, z);
+  for (const { middle, height } of TERRACES) h = flatten(h, height, x, z, middle, 10, 24);
 
   // The river cuts through everything else.
   const bank = Math.abs(x - riverX(z));
@@ -135,6 +170,21 @@ const onBridge = (x: number, z: number) =>
 export function footing(x: number, z: number): number {
   return onBridge(x, z) ? Math.max(BRIDGE_HEIGHT, ground(x, z)) : ground(x, z);
 }
+
+/** Round things nobody can walk through: x, z and radius. */
+const OBSTACLES: [number, number, number][] = [
+  [...BEACON, 2.4],
+  ...HOUSES.map((h): [number, number, number] => [h.x, h.z, 2.9 * h.size]),
+  [...SITES.forest.at, 3],
+  ...[-9, -4.5, 0, 4.5, 9].map((dx): [number, number, number] => [
+    SITES.archive.at[0] + dx,
+    SITES.archive.at[1] - 1,
+    3.4,
+  ]),
+  [...SITES.tower.at, 4],
+  [...SITES.golems.at, 5.5],
+  [...SITES.forge.at, 5],
+];
 
 const MAX_SLOPE = 1.35;
 /** Shallow water can be waded, up to here. */
@@ -152,8 +202,7 @@ export function slope(x: number, z: number): number {
 export function walkable(x: number, z: number): boolean {
   if (Math.abs(x) > EDGE || Math.abs(z) > EDGE) return false;
   if (onBridge(x, z)) return true;
-  if (Math.hypot(x - BEACON[0], z - BEACON[1]) < 2.4) return false;
-  if (HOUSES.some((h) => Math.hypot(x - h.x, z - h.z) < 2.9 * h.size)) return false;
+  if (OBSTACLES.some(([ox, oz, radius]) => Math.hypot(x - ox, z - oz) < radius)) return false;
   return ground(x, z) > WADE && slope(x, z) < MAX_SLOPE;
 }
 

@@ -4,8 +4,6 @@ export type L10n = Record<Lang, string>;
 
 export type Cluster = 'rag' | 'embeddings' | 'brains' | 'eval' | 'projects' | 'about';
 
-export const CLUSTERS: Cluster[] = ['rag', 'embeddings', 'brains', 'eval', 'projects', 'about'];
-
 export interface KnowledgeNode {
   id: string;
   cluster: Cluster;
@@ -24,16 +22,10 @@ export interface PreparedQuery {
   cites: string[];
 }
 
-export interface Concept {
+/** A word the traveller can cast, or a forgotten thing that has to be named. */
+export interface Rune {
   id: string;
-  label: L10n;
-}
-
-export interface ChunkingQuestion {
-  id: string;
-  question: L10n;
-  /** Exact substring of the lab text that answers the question. */
-  answer: L10n;
+  word: L10n;
 }
 
 export interface BrainData {
@@ -42,12 +34,7 @@ export interface BrainData {
   nodes: { id: string; pos: [number, number, number]; vec: string }[];
   edges: [number, number, number][];
   queries: { id: string; vec: string }[];
-  concepts: { id: string; vec: string }[];
-  chunking: Record<
-    Lang,
-    {
-      configs: { size: number; overlap: number; vecs: string[] }[];
-      questions: { id: string; vec: string }[];
-    }
-  >;
+  /** Runes and echoes, once what all of them have in common is taken away. */
+  runes: { id: string; vec: string }[];
+  echoes: { id: string; vec: string }[];
 }

@@ -1,208 +1,138 @@
-import type { ReactNode } from 'react';
-import { useReducedMotion, useTyped } from '../hooks';
+import { useEffect, useRef } from 'react';
+import { CHAPTERS } from '../../content/story';
+import { FIRES_NEEDED, isTrial, type PlaceId } from '../game/places';
+import { knownName, nextPlace, summitOpen, type Progress } from '../game/progress';
 import { useI18n } from '../i18n';
-import { LANG_LABEL } from '../i18n/routes';
-import { CLUSTER_COLORS, CONTACT, type Tab } from '../i18n/strings';
-import { EXPLORE_GOAL, levelOf, objectivesOf } from '../lib/progress';
-import { CLUSTERS, LANGS, type Cluster } from '../lib/types';
-import { useGame } from './progress';
-import { useSound } from './sfx';
-import { Avatar } from './sprites';
+import type { RealmState } from '../world/Realm';
+import { useScene, useStage } from './stage';
 
-export function Hud({ onSkip }: { onSkip: () => void }) {
-  const { t, lang, setLang } = useI18n();
-  const { xp } = useGame();
-  const [sound, setSound] = useSound();
-  const { level, fraction, next } = levelOf(xp);
+const ARROWS = ['↑', '↗', '→', '↘', '↓', '↙', '←', '↖'];
 
-  return (
-    <header className="hud">
-      <div className="hud-hero">
-        <Avatar size={30} />
-        <div>
-          <b>{t.hero.name}</b>
-          <small>{t.hero.role}</small>
-        </div>
-      </div>
-
-      <div className="hud-level" aria-live="polite">
-        <span className="lv">
-          {t.level} {level}
-        </span>
-        <span className="rank">{t.ranks[level - 1]}</span>
-        <span
-          className="xp"
-          role="progressbar"
-          aria-valuemin={0}
-          aria-valuemax={100}
-          aria-valuenow={Math.round(fraction * 100)}
-          aria-label="XP"
-        >
-          <span style={{ width: `${fraction * 100}%` }} />
-        </span>
-        <span className="num">{next === null ? `${xp} XP` : `${xp}/${next}`}</span>
-      </div>
-
-      <div className="hud-actions">
-        <button type="button" className="btn small" onClick={onSkip}>
-          {t.skip} ▸
-        </button>
-        <button
-          type="button"
-          className={`btn small sound ${sound ? 'on' : ''}`}
-          aria-pressed={sound}
-          aria-label={t.title.sound}
-          onClick={() => setSound(!sound)}
-        >
-          ♪
-        </button>
-        <div className="lang" role="group" aria-label={t.title.language}>
-          {LANGS.map((code) => (
-            <button
-              type="button"
-              key={code}
-              className={code === lang ? 'active' : ''}
-              aria-pressed={code === lang}
-              onClick={() => setLang(code)}
-            >
-              {LANG_LABEL[code]}
-            </button>
-          ))}
-        </div>
-      </div>
-    </header>
-  );
+export function usePlaceName() {
+  const { t, lang } = useI18n();
+  return (id: PlaceId) =>
+    isTrial(id)
+      ? CHAPTERS[id].place[lang]
+      : t.places[id as Exclude<PlaceId, keyof typeof CHAPTERS>];
 }
 
-const TABS: Tab[] = ['map', 'oracle', 'trials', 'quests', 'hero'];
-
-export function Menu({ tab, onTab }: { tab: Tab; onTab: (tab: Tab) => void }) {
+/** The name of the dragon, as far as it is known. */
+export function Letters({ progress }: { progress: Progress }) {
   const { t } = useI18n();
+  const name = knownName(progress);
   return (
-    <nav className="menu" aria-label={t.title.menu}>
-      {TABS.map((id) => (
-        <button
-          type="button"
-          key={id}
-          className={id === tab ? 'active' : ''}
-          aria-current={id === tab ? 'page' : undefined}
-          onClick={() => onTab(id)}
-        >
-          <span className="cursor" aria-hidden>
-            ▶
-          </span>
-          {t.tabs[id]}
-        </button>
+    <p
+      className="letters"
+      role="img"
+      aria-label={`${t.hud.letters}: ${name.map((c) => c ?? t.hud.missing).join(', ')}`}
+    >
+      {name.map((letter, i) => (
+        <span key={i} className={letter ? 'lit' : ''}>
+          {letter ?? '·'}
+        </span>
       ))}
-    </nav>
+    </p>
   );
 }
 
-export function MapInfo({
-  region,
-  onRegion,
+/** What is on screen while walking: where to go, and what can be done here. */
+export function Hud({
+  progress,
+  state,
+  busy,
+  onEnter,
+  onTravel,
+  onMap,
+  onProjects,
+  onTitle,
 }: {
-  region: Cluster | null;
-  onRegion: (region: Cluster | null) => void;
+  progress: Progress;
+  state: RealmState;
+  /** Something else is open on top. */
+  busy: boolean;
+  onEnter: (id: PlaceId) => void;
+  onTravel: (id: PlaceId) => void;
+  onMap: () => void;
+  onProjects: () => void;
+  onTitle: () => void;
 }) {
   const { t } = useI18n();
-  const { progress, reset } = useGame();
-  const done = objectivesOf(progress);
-  const goals: [boolean, string][] = [
-    [done.explore, t.objectives.explore(progress.discovered.length, EXPLORE_GOAL)],
-    [done.ask, t.objectives.ask],
-    [done.battle, t.objectives.battle],
-    [done.quest, t.objectives.quest],
-    [done.train, t.objectives.train],
-    [done.boss, t.objectives.boss],
-    [done.recruit, t.objectives.recruit],
-  ];
+  const { realm, touch } = useStage();
+  const nameOf = usePlaceName();
+  const goal = nextPlace(progress);
+  useScene({ kind: 'walk' });
+  useEffect(() => realm?.setGoal(goal), [realm, goal]);
+  const frame = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (document.activeElement === document.body) frame.current?.focus({ preventScroll: true });
+  }, []);
+
+  // Without the picture there is no walking: the traveller is always where the story needs him.
+  const near = realm ? state.near : goal;
+  const arrived = near === goal;
+  const closed = near === 'summit' && !summitOpen(progress) && !progress.won;
+
+  useEffect(() => {
+    if (busy) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.ctrlKey || e.metaKey || e.altKey || e.repeat) return;
+      if (e.code === 'KeyE' && near && !closed) onEnter(near);
+      if (e.code === 'KeyM') onMap();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [busy, near, closed, onEnter, onMap]);
 
   return (
-    <div className="map-info">
-      <h3>{t.objectives.title}</h3>
-      <ul className="goals">
-        {goals.map(([ok, label]) => (
-          <li key={label} className={ok ? 'done' : ''}>
-            <span aria-hidden>{ok ? '☑' : '☐'}</span> {label}
-            {ok && <span className="sr-only"> ({t.objectives.done})</span>}
-          </li>
-        ))}
-      </ul>
-
-      <h3>{t.map.regions}</h3>
-      <ul className="regions">
-        {CLUSTERS.map((cluster) => (
-          <li key={cluster}>
-            <button
-              type="button"
-              className={region === cluster ? 'active' : ''}
-              aria-pressed={region === cluster}
-              onClick={() => onRegion(region === cluster ? null : cluster)}
-            >
-              <i style={{ background: CLUSTER_COLORS[cluster] }} />
-              {t.clusters[cluster]}
-            </button>
-          </li>
-        ))}
-      </ul>
-
-      <footer>
-        <button type="button" className="link" onClick={reset}>
-          {t.objectives.reset}
+    <div className="hud" ref={frame} tabIndex={-1}>
+      <nav className="hud-top">
+        <button type="button" onClick={onTitle}>
+          {t.hud.menu}
         </button>
-        <a className="link" href={CONTACT.repo} target="_blank" rel="noreferrer">
-          {t.source} ↗
-        </a>
-        <small>{t.footer}</small>
-      </footer>
-    </div>
-  );
-}
-
-export interface Line {
-  /** Changes whenever a different thing is being said, to restart the typing. */
-  key: string;
-  speaker: string;
-  color: string;
-  title?: string;
-  text: string;
-  extra?: ReactNode;
-}
-
-export function Dialogue({ line }: { line: Line }) {
-  const reducedMotion = useReducedMotion();
-  const typed = useTyped(line.text, !reducedMotion, line.key);
-  const finished = typed.length >= line.text.length;
-
-  return (
-    <section className="dialogue win" aria-live="polite">
-      <span className="speaker" style={{ background: line.color }}>
-        {line.speaker}
-      </span>
-      {line.title && <h2>{line.title}</h2>}
-      <p>
-        {/* Screen readers get the whole line at once; the typing is visual only. */}
-        <span className="sr-only">{line.text}</span>
-        <span aria-hidden>
-          {typed}
-          {!finished && <span className="caret">▌</span>}
-        </span>
-      </p>
-      {finished && line.extra}
-    </section>
-  );
-}
-
-export function Toasts() {
-  const { toasts } = useGame();
-  return (
-    <div className="toasts" aria-live="polite">
-      {toasts.map((toast) => (
-        <span key={toast.id} className={toast.big ? 'big' : ''}>
-          {toast.text}
-        </span>
-      ))}
+        <Letters progress={progress} />
+        <button type="button" onClick={onMap}>
+          {t.hud.map}
+          {!touch && <kbd>M</kbd>}
+        </button>
+        <button type="button" className="hud-projects" onClick={onProjects}>
+          {t.hud.chronicle}
+        </button>
+      </nav>
+      <section className="hud-goal">
+        {(arrived || closed) && (
+          <p aria-live="polite">
+            <b>{nameOf(near ?? goal)}</b>
+            {closed && <span>{t.locked(FIRES_NEEDED - progress.fires.length)}</span>}
+          </p>
+        )}
+        {!arrived && (
+          <p>
+            <span>
+              {state.goal && (
+                <span className="arrow" aria-hidden>
+                  {ARROWS[state.goal.turn]}{' '}
+                </span>
+              )}
+              <span aria-live="polite">{t.goals[goal]}</span>
+            </span>
+            {state.goal && <small>{t.hud.metres(state.goal.metres)}</small>}
+          </p>
+        )}
+        <div className="hud-actions">
+          {!arrived && (
+            <button type="button" className="main" onClick={() => onTravel(goal)}>
+              {t.hud.take}
+            </button>
+          )}
+          {near && !closed && (
+            <button type="button" className={arrived ? 'main' : ''} onClick={() => onEnter(near)}>
+              {t.enter[near]}
+              {!touch && <kbd>E</kbd>}
+            </button>
+          )}
+        </div>
+        {!arrived && <small className="hint">{touch ? t.hud.touch : t.hud.keys}</small>}
+      </section>
     </div>
   );
 }

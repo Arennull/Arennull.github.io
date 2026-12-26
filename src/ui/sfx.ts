@@ -1,44 +1,69 @@
 import { useSyncExternalStore } from 'react';
 
-/** Square-wave sound effects, generated on the fly. Off until the visitor turns them on. */
-export type Sfx = 'move' | 'hit' | 'hurt' | 'xp' | 'level' | 'win' | 'lose';
+/** Sounds and music, generated on the fly. Off until the visitor turns them on. */
+export type Sfx =
+  'step' | 'choose' | 'cast' | 'hit' | 'fail' | 'kindle' | 'letter' | 'hammer' | 'roar';
 
 const STORAGE_KEY = 'sound';
 const VOLUME = 0.05;
 
-/** Each tune is a list of [frequency in Hz, seconds]. */
-const TUNES: Record<Sfx, [number, number][]> = {
-  move: [[330, 0.05]],
-  hit: [
-    [520, 0.05],
-    [780, 0.08],
-  ],
-  hurt: [
-    [200, 0.08],
-    [130, 0.14],
-  ],
-  xp: [
-    [660, 0.05],
-    [880, 0.08],
-  ],
-  level: [
-    [523, 0.09],
-    [659, 0.09],
-    [784, 0.09],
-    [1047, 0.2],
-  ],
-  win: [
-    [523, 0.1],
-    [523, 0.1],
-    [659, 0.1],
-    [784, 0.12],
-    [1047, 0.28],
-  ],
-  lose: [
-    [392, 0.16],
-    [311, 0.16],
-    [233, 0.34],
-  ],
+interface Effect {
+  shape: OscillatorType;
+  /** Frequency in Hz, seconds, and the frequency it slides to, if any. */
+  notes: [number, number, number?][];
+}
+
+const EFFECTS: Record<Sfx, Effect> = {
+  step: { shape: 'triangle', notes: [[392, 0.05]] },
+  choose: {
+    shape: 'triangle',
+    notes: [
+      [440, 0.05],
+      [587, 0.09],
+    ],
+  },
+  cast: { shape: 'sine', notes: [[220, 0.7, 1320]] },
+  hit: {
+    shape: 'triangle',
+    notes: [
+      [880, 0.06],
+      [1175, 0.06],
+      [1760, 0.16],
+    ],
+  },
+  fail: {
+    shape: 'triangle',
+    notes: [
+      [233, 0.14],
+      [175, 0.26],
+    ],
+  },
+  kindle: {
+    shape: 'triangle',
+    notes: [
+      [147, 0.14],
+      [220, 0.14],
+      [294, 0.14],
+      [440, 0.14],
+      [587, 0.5],
+    ],
+  },
+  letter: {
+    shape: 'sine',
+    notes: [
+      [587, 0.16],
+      [880, 0.16],
+      [1175, 0.6],
+    ],
+  },
+  hammer: {
+    shape: 'square',
+    notes: [
+      [1480, 0.03],
+      [990, 0.22, 940],
+    ],
+  },
+  roar: { shape: 'sawtooth', notes: [[130, 1.5, 38]] },
 };
 
 function read(): boolean {
@@ -62,8 +87,8 @@ export function setSound(on: boolean) {
   }
   listeners.forEach((listener) => listener());
   if (on) {
-    play('xp');
-    if (wanted) beginMusic();
+    play('choose');
+    beginMusic();
   } else {
     endMusic();
   }
@@ -75,11 +100,13 @@ export function play(name: Sfx) {
     context ??= new AudioContext();
     if (context.state === 'suspended') void context.resume();
     let at = context.currentTime;
-    for (const [frequency, seconds] of TUNES[name]) {
+    const { shape, notes } = EFFECTS[name];
+    for (const [frequency, seconds, slide] of notes) {
       const oscillator = context.createOscillator();
       const gain = context.createGain();
-      oscillator.type = 'square';
-      oscillator.frequency.value = frequency;
+      oscillator.type = shape;
+      oscillator.frequency.setValueAtTime(frequency, at);
+      if (slide) oscillator.frequency.exponentialRampToValueAtTime(slide, at + seconds);
       gain.gain.setValueAtTime(VOLUME, at);
       gain.gain.linearRampToValueAtTime(0, at + seconds);
       oscillator.connect(gain).connect(context.destination);
@@ -92,65 +119,108 @@ export function play(name: Sfx) {
   }
 }
 
-/**
- * Battle music, also generated: a plucked melody on a Japanese five-note scale
- * (D, E, F, A, B flat) over a low drone and a slow drum. Each step is an eighth note.
- */
+// Notes of the tunes, in Hz.
 const D3 = 146.83;
+const F3 = 174.61;
+const G3 = 196;
+const A3 = 220;
+const C4 = 261.63;
 const D4 = 293.66;
 const E4 = 329.63;
 const F4 = 349.23;
+const G4 = 392;
 const A4 = 440;
-const Bb4 = 466.16;
+const C5 = 523.25;
 const D5 = 587.33;
 const __ = 0;
 
-export const DOJO_TUNE = {
-  melody: [
-    [D5, __, A4, Bb4, A4, __, F4, __, E4, F4, A4, __, D4, __, __, __],
-    [A4, __, Bb4, A4, F4, E4, D4, __, E4, __, F4, __, A4, __, __, __],
-    [D5, __, A4, Bb4, A4, __, F4, __, E4, F4, A4, __, D4, __, __, __],
-    [F4, E4, D4, __, E4, __, A4, __, Bb4, A4, F4, __, D4, __, __, __],
-  ].flat(),
-  /** Steps of each bar where the drone and the drum sound. */
-  drone: [0, 8],
-  drum: [0, 6, 8, 12],
-  bar: 16,
+export interface Tune {
+  /** One note per step, an eighth each; zero is silence. */
+  melody: number[];
+  /** One low note per bar, held. */
+  bass: number[];
+  /** Steps of each bar where the drum sounds. */
+  drum: number[];
+  /** Seconds each step takes. */
+  step: number;
+}
+export type TuneId = 'valley' | 'dragon' | 'dawn';
+export const BAR = 8;
+
+export const TUNES: Record<TuneId, Tune> = {
+  // The lullaby Marga used to sing: slow, on a lute.
+  valley: {
+    melody: [
+      [D4, __, F4, G4, A4, __, __, __],
+      [C5, __, A4, G4, F4, __, E4, __],
+      [D4, __, F4, G4, A4, __, G4, F4],
+      [E4, __, __, C4, D4, __, __, __],
+      [A4, __, C5, D5, C5, __, A4, __],
+      [G4, __, F4, G4, A4, __, __, __],
+      [F4, __, E4, F4, G4, __, E4, C4],
+      [D4, __, __, __, __, __, __, __],
+    ].flat(),
+    bass: [D3, F3, D3, A3, F3, C4 / 2, G3, D3],
+    drum: [],
+    step: 0.36,
+  },
+  // The same song, hunted.
+  dragon: {
+    melody: [
+      [D4, D4, F4, D4, A4, D4, G4, F4],
+      [D4, D4, F4, D4, C5, A4, G4, F4],
+      [D4, D4, F4, D4, A4, D4, D5, C5],
+      [A4, G4, F4, E4, D4, __, E4, F4],
+    ].flat(),
+    bass: [D3 / 2, D3 / 2, F3 / 2, A3 / 2],
+    drum: [0, 3, 4, 6],
+    step: 0.2,
+  },
+  dawn: {
+    melody: [
+      [D4, F4, A4, D5, A4, F4, A4, D5],
+      [C4, E4, G4, C5, G4, E4, G4, C5],
+      [F4, A4, C5, F4 * 2, C5, A4, C5, F4 * 2],
+      [E4, G4, C5, D5, __, __, D5, __],
+    ].flat(),
+    bass: [D3, C4 / 2, F3, G3],
+    drum: [0],
+    step: 0.27,
+  },
 };
 
-const MUSIC_VOLUME = 0.04;
-const STEP_SECONDS = 0.3;
-const FAST_STEP_SECONDS = 0.23;
+const MUSIC_VOLUME = 0.045;
 /** How far ahead notes are queued, so a busy page does not make the music stutter. */
 const LOOKAHEAD_SECONDS = 0.3;
 
-let wanted: { fast: boolean } | null = null;
-let music: { timer: ReturnType<typeof setInterval>; out: GainNode } | null = null;
+let wanted: TuneId | null = null;
+let music: { tune: TuneId; timer: ReturnType<typeof setInterval>; out: GainNode } | null = null;
 
-/** A koto-like pluck: sharp attack, quick decay, a little brightness filtered off. */
-function pluck(ctx: AudioContext, out: AudioNode, frequency: number, at: number, level: number) {
+/** A plucked string: sharp attack, quick decay, a little brightness filtered off. */
+function pluck(ctx: AudioContext, out: AudioNode, frequency: number, at: number, hold: number) {
   const oscillator = ctx.createOscillator();
   const filter = ctx.createBiquadFilter();
   const gain = ctx.createGain();
   oscillator.type = 'sawtooth';
   oscillator.frequency.value = frequency;
   filter.type = 'lowpass';
-  filter.frequency.value = frequency * 4;
-  gain.gain.setValueAtTime(level, at);
-  gain.gain.exponentialRampToValueAtTime(0.001, at + 0.7);
+  filter.frequency.setValueAtTime(frequency * 5, at);
+  filter.frequency.exponentialRampToValueAtTime(frequency * 1.2, at + hold);
+  gain.gain.setValueAtTime(0.9, at);
+  gain.gain.exponentialRampToValueAtTime(0.001, at + hold);
   oscillator.connect(filter).connect(gain).connect(out);
   oscillator.start(at);
-  oscillator.stop(at + 0.75);
+  oscillator.stop(at + hold + 0.05);
 }
 
-/** A taiko-like thump: a low tone whose pitch drops as it fades. */
-function drum(ctx: AudioContext, out: AudioNode, at: number, level: number) {
+/** A low thump whose pitch drops as it fades. */
+function drum(ctx: AudioContext, out: AudioNode, at: number) {
   const oscillator = ctx.createOscillator();
   const gain = ctx.createGain();
   oscillator.type = 'sine';
   oscillator.frequency.setValueAtTime(110, at);
   oscillator.frequency.exponentialRampToValueAtTime(45, at + 0.18);
-  gain.gain.setValueAtTime(level, at);
+  gain.gain.setValueAtTime(1.4, at);
   gain.gain.exponentialRampToValueAtTime(0.001, at + 0.25);
   oscillator.connect(gain).connect(out);
   oscillator.start(at);
@@ -158,7 +228,8 @@ function drum(ctx: AudioContext, out: AudioNode, at: number, level: number) {
 }
 
 function beginMusic() {
-  if (music || !wanted || !enabled) return;
+  if (!wanted || !enabled || music?.tune === wanted) return;
+  endMusic();
   try {
     context ??= new AudioContext();
     const ctx = context;
@@ -166,24 +237,25 @@ function beginMusic() {
     const out = ctx.createGain();
     out.gain.value = MUSIC_VOLUME;
     out.connect(ctx.destination);
-    const seconds = wanted.fast ? FAST_STEP_SECONDS : STEP_SECONDS;
+    const tune = TUNES[wanted];
     let step = 0;
     let at = ctx.currentTime + 0.1;
     const queue = () => {
       while (at < ctx.currentTime + LOOKAHEAD_SECONDS) {
-        const inBar = step % DOJO_TUNE.bar;
-        const note = DOJO_TUNE.melody[step % DOJO_TUNE.melody.length]!;
-        if (note) pluck(ctx, out, note, at, 1);
-        if (DOJO_TUNE.drone.includes(inBar)) pluck(ctx, out, D3, at, 0.8);
-        if (DOJO_TUNE.drum.includes(inBar)) drum(ctx, out, at, inBar === 0 ? 1.6 : 1);
+        const inBar = step % BAR;
+        const note = tune.melody[step % tune.melody.length]!;
+        if (note) pluck(ctx, out, note, at, 0.9);
+        const bar = Math.floor(step / BAR) % tune.bass.length;
+        if (inBar === 0) pluck(ctx, out, tune.bass[bar]!, at, tune.step * BAR);
+        if (tune.drum.includes(inBar)) drum(ctx, out, at);
         step += 1;
-        at += seconds;
+        at += tune.step;
       }
     };
     queue();
-    music = { timer: setInterval(queue, 100), out };
+    music = { tune: wanted, timer: setInterval(queue, 100), out };
   } catch {
-    // No audio device or a blocked context: the fight goes on in silence.
+    // No audio device or a blocked context: the tale goes on in silence.
   }
 }
 
@@ -193,22 +265,18 @@ function endMusic() {
   const { out } = music;
   music = null;
   try {
-    out.gain.setTargetAtTime(0, context!.currentTime, 0.08);
-    setTimeout(() => out.disconnect(), 600);
+    out.gain.setTargetAtTime(0, context!.currentTime, 0.2);
+    setTimeout(() => out.disconnect(), 1200);
   } catch {
     // Already gone.
   }
 }
 
-/** Battle music plays while a fight is on and sound is enabled. */
-export function startMusic(fast = false) {
-  wanted = { fast };
-  beginMusic();
-}
-
-export function stopMusic() {
-  wanted = null;
-  endMusic();
+/** The tune that goes with the scene. It is heard only if sound is on. */
+export function setMusic(tune: TuneId | null) {
+  wanted = tune;
+  if (tune) beginMusic();
+  else endMusic();
 }
 
 const subscribe = (listener: () => void) => {

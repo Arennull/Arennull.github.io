@@ -1,16 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { CHUNK_OVERLAPS, CHUNK_SIZES, concepts } from '../../content/games';
 import { knowledge } from '../../content/knowledge';
 import { queries } from '../../content/queries';
+import { echoes, runes } from '../../content/runes';
 import {
-  chunkingQuestions,
-  chunkingText,
   dims,
   edges,
-  embeddedConcepts,
+  embeddedEchoes,
   embeddedQueries,
-  labChunks,
-  neighbours,
+  embeddedRunes,
   neuronById,
   neurons,
   retrieve,
@@ -20,24 +17,12 @@ import { LANGS } from './types';
 import { cosine } from './vector';
 
 describe('brain.json is in sync with content/', () => {
-  it('has one neuron per fragment, one vector per query and concept', () => {
+  it('has one neuron per fragment, one vector per query, rune and echo', () => {
     expect(neurons.map((n) => n.node.id)).toEqual(knowledge.map((k) => k.id));
     expect(embeddedQueries.map((q) => q.query.id)).toEqual(queries.map((q) => q.id));
-    expect(embeddedConcepts.map((c) => c.concept.id)).toEqual(concepts.map((c) => c.id));
+    expect(embeddedRunes.map((r) => r.rune.id)).toEqual(runes.map((r) => r.id));
+    expect(embeddedEchoes.map((e) => e.rune.id)).toEqual(echoes.map((e) => e.id));
     expect(neurons[0]!.vec).toHaveLength(dims);
-  });
-
-  it('has precomputed vectors for every chunking setting', () => {
-    for (const lang of LANGS) {
-      for (const size of CHUNK_SIZES) {
-        for (const overlap of CHUNK_OVERLAPS) {
-          expect(labChunks(lang, size, overlap).length).toBeGreaterThan(0);
-        }
-      }
-      for (const q of chunkingQuestions) {
-        expect(chunkingText[lang]).toContain(q.answer[lang]);
-      }
-    }
   });
 
   it('keeps neurons inside the brain volume and edges valid', () => {
@@ -67,10 +52,5 @@ describe('retrieval sanity', () => {
     expect(cosine(vec('rag-hybrid'), vec('rag-rrf'))).toBeGreaterThan(
       cosine(vec('rag-hybrid'), vec('about-stack')),
     );
-  });
-
-  it('never lists a neuron as its own neighbour', () => {
-    const first = neurons[0]!;
-    expect(neighbours(first).every((n) => n.item.index !== first.index)).toBe(true);
   });
 });

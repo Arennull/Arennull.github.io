@@ -14,6 +14,8 @@ const HORN_DARK: Rgb = [0.36, 0.3, 0.3];
 const HORN_LIGHT: Rgb = [0.98, 0.9, 0.74];
 const TOOTH: Rgb = [1, 0.98, 0.9];
 const EYE: Rgb = [0.62, 1, 0.36];
+/** Its eyes once the ember is home: how much each colour changes. */
+const HOME: Rgb = [1.61, 0.74, 0.7];
 
 const blend = (a: Rgb, b: Rgb, t: number): Rgb => [
   a[0] + (b[0] - a[0]) * t,
@@ -277,7 +279,7 @@ export class DragonHead {
     }
   }
 
-  /** `gape` opens the mouth, in units; `fury` is the fire in its throat, 0–1. */
+  /** `gape` opens the mouth, in units; `fury` is the fire in its throat and `heart` the one in its chest, 0–1. */
   draw(
     layer: CellLayer,
     col: number,
@@ -286,6 +288,7 @@ export class DragonHead {
     time: number,
     gape: number,
     fury: number,
+    heart: number,
   ) {
     const { stencil, scale, aspect } = this;
     const { ctx } = stencil;
@@ -331,7 +334,8 @@ export class DragonHead {
         const x = Math.abs((left + c + 0.5 - col) / scale);
         letter = Math.abs(x - 13) < 0.9 ? PUPIL : glyphIndex('@');
       }
-      layer.put(left + c, top + r, letter, color.map((v) => v * 1.12) as unknown as Rgb, {
+      const tint = color.map((v, i) => v * (eye ? 1.12 + (HOME[i]! - 1.12) * heart : 1.12));
+      layer.put(left + c, top + r, letter, tint as unknown as Rgb, {
         ...style,
         glow: eye ? blaze : fire ? fury : 0,
       });

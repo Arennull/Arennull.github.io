@@ -3,6 +3,7 @@ import { glyphIndex } from '../engine/glyphs';
 import { SAMPLES_X, SAMPLES_Y } from '../engine/shaders';
 import { DragonHead } from './dragonHead';
 import { heatColor } from './flames';
+import { noise, smoothstep } from './terrain';
 
 /** What it is made of: the things a model says when it does not know. */
 const LIES =
@@ -19,6 +20,30 @@ const CELL_ASPECT = 8 / 14;
 const WINGSPAN = 172;
 const HEIGHT = 112;
 
+/** What the fight has done to it. Everything goes from 0 to 1. */
+export interface Pose {
+  /** How hard it breathes fire. */
+  breath: number;
+  /** How much of its wings has burnt away. */
+  wound: number;
+  /** The light in the hole of its chest. */
+  heart: number;
+  /** How much of it has already fallen, word by word. */
+  undone: number;
+  /** A blow just received. */
+  struck: number;
+}
+
+/** A word that comes off and falls like a leaf. */
+interface Leaf {
+  x: number;
+  y: number;
+  sway: number;
+  speed: number;
+  life: number;
+  glyph: number;
+}
+
 interface Ember {
   x: number;
   y: number;
@@ -34,6 +59,7 @@ export class Dragon {
   private head: DragonHead | null = null;
   private scale = 1;
   private embers: Ember[] = [];
+  private leaves: Leaf[] = [];
   private spoken = 0;
 
   constructor(private readonly table: Uint8Array) {}
@@ -139,7 +165,7 @@ export class Dragon {
     depth: number,
     time: number,
     dt: number,
-    breath: number,
+    { breath, wound, heart, undone, struck }: Pose,
   ) {
     const stencil = this.stencil;
     if (!stencil) return;
@@ -161,11 +187,19 @@ export class Dragon {
     this.wing(ctx, 1, flap);
     this.neck(ctx, sway);
 
+    col += Math.sin(time * 47) * struck * 3;
+    // It holds together until the words let go, all over and at random.
+    const gone = (c: number, r: number) =>
+      undone > 0 && ((c * 73 + r * 151 + c * r * 7) % 101) / 101 < undone * 1.05;
     const left = Math.round(col - middle);
     const top = Math.round(row - neckline - flap * 1.6);
     const drift = Math.floor(time * 4);
     const hot = 0.55 + 0.45 * breath;
     stencil.paint(({ col: c, row: r, glyph, full, color }) => {
+      if (gone(c, r)) {
+        if (dt > 0 && Math.random() < 0.004) this.shed(left + c, top + r);
+        return;
+      }
       const bone = color[0] > 0.6;
       const neck = color[1] > 0.4 && !bone;
       const style: CellStyle = { depth: depth + 0.004, paper: 0.1 };
@@ -184,33 +218,127 @@ export class Dragon {
       } else if (full) {
         // The skin of the wings is running text.
         const letter = LIE_GLYPHS[(c + r * 23 + drift) % LIE_GLYPHS.length]!;
+        // It burns from the edge of the holes, and the holes stay.
+        const skin = noise(c * 0.085 + 7, r * 0.16 + 3) - (wound * 0.62 + 0.14);
+        if (wound > 0 && skin < 0) return;
+        const ember = wound > 0 ? 1 - smoothstep(0, 0.06 + struck * 0.1, skin) : 0;
         const vein = 0.5 + 0.5 * Math.sin(c * 0.21 + r * 0.4 - time * 2);
         layer.put(
           left + c,
           top + r,
           letter,
-          [(0.4 + vein * 0.34) * hot + 0.12, 0.09 + vein * 0.08, 0.2 + vein * 0.1],
-          style,
+          ember > 0.1
+            ? heatColor(0.35 + ember * 0.6)
+            : [(0.4 + vein * 0.34) * hot + 0.12, 0.09 + vein * 0.08, 0.2 + vein * 0.1],
+          { ...style, glow: ember },
         );
       } else {
         layer.put(left + c, top + r, glyph, [1, 0.42, 0.32], style);
       }
     });
 
+    if (struck > 0.4) {
+      for (let i = 0; i < 5; i++) {
+        const side = Math.random() < 0.5 ? -1 : 1;
+        const [x, y] = [(20 + Math.random() * 50) * side, -20 + Math.random() * 44];
+        this.shed(col + x * this.scale, row + y * CELL_ASPECT * this.scale);
+      }
+    }
+    this.chest(layer, left + middle, top + neckline, depth, time, heart, undone);
+
     const nod = Math.sin(sway) * 0.8 - flap * 0.6;
     const gape = 1.5 + Math.sin(time * 1.3) + breath * 14;
     const faceCol = col + Math.cos(sway * 0.7) * 1.5;
-    this.head?.draw(
-      layer,
-      faceCol,
-      row + nod,
-      { depth: Math.max(0.001, depth - 0.002), paper: 0.04 },
-      time,
-      gape,
-      breath,
-    );
+    if (undone < 0.55)
+      this.head?.draw(
+        layer,
+        faceCol,
+        row + nod,
+        { depth: Math.max(0.001, depth - 0.002), paper: 0.04 },
+        time,
+        gape,
+        breath,
+        smoothstep(0.35, 0.9, heart),
+      );
     const mouth = row + nod + (30 + gape * 0.6) * CELL_ASPECT * this.scale;
     this.breathe(layer, faceCol, mouth, depth, dt, breath);
+    this.fall(layer, depth, time, dt);
+  }
+
+  /** Clears away what fell off it in an earlier fight. */
+  sweep() {
+    this.leaves = [];
+    this.embers = [];
+  }
+
+  private shed(x: number, y: number) {
+    if (this.leaves.length > 700) return;
+    this.leaves.push({
+      x,
+      y,
+      sway: Math.random() * 7,
+      speed: 5 + Math.random() * 8,
+      life: 1,
+      glyph: LIE_GLYPHS[this.spoken++ % LIE_GLYPHS.length]!,
+    });
+  }
+
+  private fall(layer: CellLayer, depth: number, time: number, dt: number) {
+    this.leaves = this.leaves.filter((leaf) => (leaf.life -= dt * 0.22) > 0);
+    for (const leaf of this.leaves) {
+      leaf.y += leaf.speed * dt;
+      leaf.x += Math.sin(time * 2.2 + leaf.sway) * 9 * dt;
+      const t = Math.min(1, leaf.life * 1.6);
+      layer.put(
+        Math.round(leaf.x),
+        Math.round(leaf.y),
+        leaf.glyph,
+        [0.98 * t, (0.4 + leaf.life * 0.35) * t, 0.24 * t],
+        { depth: Math.max(0.0005, depth - 0.004), glow: t * 0.5, paper: 0.8 },
+      );
+    }
+  }
+
+  /** The hole the tongs left. When the ember is back, light fills it. */
+  private chest(
+    layer: CellLayer,
+    col: number,
+    row: number,
+    depth: number,
+    time: number,
+    heart: number,
+    undone: number,
+  ) {
+    if (undone > 0.9) return;
+    const [wide, tall] = [7.5 * this.scale, 9 * CELL_ASPECT * this.scale];
+    const middle = row + 52 * CELL_ASPECT * this.scale;
+    const reach = 1 + heart * 0.9;
+    for (let y = -Math.ceil(tall * reach); y <= tall * reach; y++) {
+      for (let x = -Math.ceil(wide * reach); x <= wide * reach; x++) {
+        // The shape of a flame: round below, pointed above.
+        const down = y / tall;
+        const far = Math.hypot(x / wide / (down < 0 ? Math.max(0.15, 1 + down * 0.8) : 1), down);
+        const lick = noise(x * 0.35 + 5, y * 0.4 - time * 2.6) * 0.35;
+        const light = (reach - far) * heart + lick * heart;
+        if (far > 1 && light < 0.25) continue;
+        const rim = 1 - Math.min(1, Math.abs(far - 0.94) / 0.16);
+        const glow = Math.max(light, rim * 0.6);
+        if (glow < 0.12) {
+          layer.char(Math.round(col + x), Math.round(middle + y), ' ', [0, 0, 0], {
+            depth: depth + 0.001,
+            paper: 0,
+          });
+          continue;
+        }
+        layer.char(
+          Math.round(col + x),
+          Math.round(middle + y),
+          light > 0.7 ? '@' : light > 0.4 ? '*' : rim > 0.4 ? '%' : '+',
+          heatColor(Math.min(0.98, light > 0.1 ? 0.45 + light * 0.5 : rim * 0.55)),
+          { depth: depth + 0.001, glow: Math.min(1, glow), paper: 0.1 },
+        );
+      }
+    }
   }
 
   /** Its fire is made of the same words. */

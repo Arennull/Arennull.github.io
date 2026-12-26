@@ -1,40 +1,109 @@
-import { useEffect, useRef, useState } from 'react';
-import { useLowPower, useMediaQuery, useReducedMotion } from './hooks';
-import { useI18n } from './i18n';
-import { realmStrings } from './i18n/realm';
-import { LANG_LABEL, nextLang } from './i18n/routes';
-import { CvDialog } from './ui/Panels';
-import type { Mode, Realm, RealmState } from './world/Realm';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { CHAPTERS, TITLE_CAPITALS } from '../content/story';
+import { isTrial, type PlaceId, type TrialId } from './game/places';
+import { hopeOf, summitOpen } from './game/progress';
+import { useLowPower, useMediaQuery, useReducedMotion, useSteadyHand } from './hooks';
+import { Boss } from './ui/Boss';
+import { Chronicle } from './ui/Chronicle';
+import { Hud } from './ui/Hud';
+import { setMusic } from './ui/sfx';
+import { StageContext, useScene } from './ui/stage';
+import { Awakening, Credits, Dawn, Epilogue, Found, Prologue, Village } from './ui/Tale';
+import { Talk } from './ui/Talk';
+import { TitleScreen, type Status } from './ui/TitleScreen';
+import { Archive, Ask } from './ui/trials/Archive';
+import { Forest } from './ui/trials/Forest';
+import { Forge } from './ui/trials/Forge';
+import { Golems } from './ui/trials/Golems';
+import { Tower } from './ui/trials/Tower';
+import type { TrialProps } from './ui/trials/Trial';
+import { useProgress } from './ui/useProgress';
+import { WorldMap } from './ui/WorldMap';
+import { drawMap } from './world/chart';
+import type { Realm, RealmState } from './world/Realm';
 
-type Status = 'loading' | 'ready' | 'failed';
+type Screen =
+  | { kind: 'title' | 'prologue' | 'awakening' | 'walk' }
+  | { kind: 'place'; id: PlaceId }
+  | { kind: 'found'; id: TrialId }
+  | { kind: 'boss' | 'dawn' | 'epilogue' | 'credits' };
+
+const TRIAL_VIEWS: Record<TrialId, (props: TrialProps) => React.JSX.Element> = {
+  forest: Forest,
+  archive: Archive,
+  tower: Tower,
+  golems: Golems,
+  forge: Forge,
+};
+
+/** A trial from its first words to its last. */
+function TrialVisit({ id, onDone, onLeave }: TrialProps & { id: TrialId }) {
+  const [ready, setReady] = useState(false);
+  useScene({ kind: 'place', id });
+  const View = TRIAL_VIEWS[id];
+  return ready ? (
+    <View onDone={onDone} onLeave={onLeave} />
+  ) : (
+    <Talk lines={CHAPTERS[id].intro} onDone={() => setReady(true)} />
+  );
+}
+
+/** Once lit, the Archive stays open for questions. */
+function ArchiveVisit({ onLeave }: { onLeave: () => void }) {
+  useScene({ kind: 'place', id: 'archive' });
+  return <Ask onLeave={onLeave} />;
+}
+
+/** The stones are read in the chronicle, with the hall behind. */
+function HallVisit() {
+  useScene({ kind: 'place', id: 'hall' });
+  return null;
+}
+
+/** Where the valley cannot be drawn, its map stands behind the tale. */
+function Backdrop() {
+  const chart = useMemo(() => drawMap(200, 64), []);
+  return (
+    <pre className="backdrop" aria-hidden>
+      {chart}
+    </pre>
+  );
+}
 
 export default function App() {
-  const { t, lang, setLang } = useI18n();
-  const words = realmStrings[lang];
   const host = useRef<HTMLDivElement>(null);
-  const realm = useRef<Realm | null>(null);
+  const [realm, setRealm] = useState<Realm | null>(null);
   const [status, setStatus] = useState<Status>('loading');
-  const [mode, setMode] = useState<Mode>('title');
-  const [{ near, lit }, setState] = useState<RealmState>({ near: false, lit: false });
-  const [cv, setCv] = useState(false);
+  const [screen, setScreen] = useState<Screen>({ kind: 'title' });
+  const [state, setState] = useState<RealmState>({ near: null, goal: null });
+  const [mapOpen, setMapOpen] = useState(false);
+  const [projectsOpen, setProjectsOpen] = useState(false);
+  const [progress, send] = useProgress();
   const reducedMotion = useReducedMotion();
+  const steady = useSteadyHand();
   // Decided once: turning the phone must not start the journey again.
   const [lowPower] = useState(useLowPower());
   const touch = useMediaQuery('(pointer: coarse)');
-  const name = t.hero.name;
 
   useEffect(() => {
     let gone = false;
+    let made: Realm | null = null;
     // The valley is heavy: the page shows its menu without waiting for it.
     import('./world/Realm')
       .then(({ Realm }) =>
         gone || !host.current
           ? null
-          : Realm.create(host.current, { title: name, reducedMotion, lowPower, onState: setState }),
+          : Realm.create(host.current, {
+              title: TITLE_CAPITALS,
+              reducedMotion,
+              lowPower,
+              onState: setState,
+            }),
       )
-      .then((made) => {
-        if (gone) return made?.dispose();
-        realm.current = made;
+      .then((realm) => {
+        if (gone) return realm?.dispose();
+        made = realm;
+        setRealm(realm);
         setStatus('ready');
       })
       .catch((error: unknown) => {
@@ -43,87 +112,137 @@ export default function App() {
       });
     return () => {
       gone = true;
-      realm.current?.dispose();
-      realm.current = null;
+      made?.dispose();
+      setRealm(null);
       setStatus('loading');
-      setMode('title');
-      setState({ near: false, lit: false });
+      setState({ near: null, goal: null });
     };
-  }, [name, reducedMotion, lowPower]);
+  }, [reducedMotion, lowPower]);
 
-  useEffect(() => realm.current?.setMode(mode), [mode]);
+  useEffect(
+    () => realm?.setProgress(progress.fires, progress.won, hopeOf(progress)),
+    [realm, progress],
+  );
 
-  // The button just pressed is gone: hand the focus to the new screen, not to the page.
-  const screen = useRef<HTMLElement>(null);
-  const shown = `${mode} ${lit}`;
-  const seen = useRef(shown);
+  const { kind } = screen;
   useEffect(() => {
-    if (seen.current === shown) return;
-    seen.current = shown;
-    screen.current?.focus({ preventScroll: true });
-  }, [shown]);
+    if (kind !== 'boss' && kind !== 'dawn') setMusic(kind === 'credits' ? 'dawn' : 'valley');
+  }, [kind]);
 
-  const say =
-    mode === 'dragon' ? words.dragonLine : lit ? words.lit : near ? words.near : words.walk;
+  const go = (kind: Exclude<Screen['kind'], 'place' | 'found'>) => setScreen({ kind });
+  const walk = useCallback(() => setScreen({ kind: 'walk' }), []);
+  const showMap = useCallback(() => setMapOpen(true), []);
+  const enter = useCallback(
+    (id: PlaceId) => {
+      if (id === 'summit') {
+        if (progress.won) setScreen({ kind: 'epilogue' });
+        else if (summitOpen(progress)) setScreen({ kind: 'boss' });
+        return;
+      }
+      if (id === 'hall') setProjectsOpen(true);
+      setScreen({ kind: 'place', id });
+    },
+    [progress],
+  );
+  const travel = (id: PlaceId) => {
+    setMapOpen(false);
+    if (realm) realm.travel(id, () => {});
+    else enter(id);
+  };
+  const closeProjects = useCallback(() => {
+    setProjectsOpen(false);
+    setScreen((now) => (now.kind === 'place' && now.id === 'hall' ? { kind: 'walk' } : now));
+  }, []);
+
+  const stage = useMemo(() => ({ realm, reducedMotion, touch }), [realm, reducedMotion, touch]);
 
   return (
-    <>
-      <div className={`realm realm-${mode} realm-${status}`}>
+    <StageContext.Provider value={stage}>
+      <div className={`realm realm-${kind}`} {...steady}>
         <div className="realm-view" ref={host} />
-
-        {mode === 'title' ? (
-          <main className="realm-title" ref={screen} tabIndex={-1}>
-            <h1 className={status === 'ready' ? 'sr-only' : ''}>{name}</h1>
-            <p className="realm-role">{t.hero.role}</p>
-            <p className="realm-story" aria-live="polite">
-              {status === 'loading'
-                ? words.loading
-                : status === 'failed'
-                  ? words.failed
-                  : words.story}
-            </p>
-            <nav className="realm-menu">
-              {status === 'ready' && (
-                <button type="button" onClick={() => setMode('walk')}>
-                  {words.play}
-                </button>
-              )}
-              <button type="button" onClick={() => setCv(true)}>
-                {words.cv}
-              </button>
-              {status === 'ready' && (
-                <button type="button" onClick={() => setMode('dragon')}>
-                  {words.dragon}
-                </button>
-              )}
-              <button type="button" onClick={() => setLang(nextLang(lang))}>
-                {words.language}: {LANG_LABEL[lang]}
-              </button>
-            </nav>
-          </main>
-        ) : (
-          <main className="realm-play" ref={screen} tabIndex={-1}>
-            <button type="button" className="realm-back" onClick={() => setMode('title')}>
-              {words.back}
-            </button>
-            <section className="realm-line">
-              <p aria-live="polite">{say}</p>
-              {mode === 'walk' && !lit && (
-                <button
-                  type="button"
-                  onClick={() =>
-                    near ? realm.current?.lightBeacon() : realm.current?.walkToBeacon()
-                  }
-                >
-                  {near ? `${words.light}${touch ? '' : ' [E]'}` : words.take}
-                </button>
-              )}
-              {mode === 'walk' && <small>{touch ? words.touch : words.keys}</small>}
-            </section>
-          </main>
+        {status === 'failed' && <Backdrop />}
+        {kind === 'title' && (
+          <TitleScreen
+            status={status}
+            progress={progress}
+            onPlay={() => go(progress.awake ? 'walk' : 'prologue')}
+            onRestart={() => {
+              send({ type: 'reset' });
+              go('prologue');
+            }}
+            onProjects={() => setProjectsOpen(true)}
+          />
         )}
+        {kind === 'prologue' && <Prologue onDone={() => go('awakening')} />}
+        {kind === 'awakening' && (
+          <Awakening
+            onDone={() => {
+              send({ type: 'wake' });
+              walk();
+            }}
+          />
+        )}
+        {kind === 'walk' && (
+          <Hud
+            progress={progress}
+            state={state}
+            busy={mapOpen || projectsOpen}
+            onEnter={enter}
+            onTravel={travel}
+            onMap={showMap}
+            onProjects={() => setProjectsOpen(true)}
+            onTitle={() => go('title')}
+          />
+        )}
+        {screen.kind === 'place' &&
+          (screen.id === 'village' ? (
+            <Village
+              told={progress.told}
+              onDone={() => {
+                send({ type: 'tell' });
+                walk();
+              }}
+            />
+          ) : screen.id === 'archive' && progress.fires.includes('archive') ? (
+            <ArchiveVisit onLeave={walk} />
+          ) : isTrial(screen.id) ? (
+            <TrialVisit
+              key={screen.id}
+              id={screen.id}
+              onLeave={walk}
+              onDone={() => {
+                const id = screen.id as TrialId;
+                send({ type: 'light', id });
+                setScreen({ kind: 'found', id });
+              }}
+            />
+          ) : (
+            <HallVisit />
+          ))}
+        {screen.kind === 'found' && (
+          <Found id={screen.id} onDone={walk} onProjects={() => setProjectsOpen(true)} />
+        )}
+        {kind === 'boss' && (
+          <Boss
+            progress={progress}
+            onLeave={walk}
+            onDone={() => {
+              send({ type: 'win' });
+              go('dawn');
+            }}
+          />
+        )}
+        {kind === 'dawn' && <Dawn onDone={() => go('epilogue')} />}
+        {kind === 'epilogue' && <Epilogue onDone={() => go('credits')} />}
+        {kind === 'credits' && <Credits onProjects={() => setProjectsOpen(true)} onStay={walk} />}
       </div>
-      <CvDialog open={cv} onClose={() => setCv(false)} />
-    </>
+      <WorldMap
+        open={mapOpen}
+        progress={progress}
+        onClose={() => setMapOpen(false)}
+        onTravel={travel}
+      />
+      <Chronicle open={projectsOpen} onClose={closeProjects} />
+    </StageContext.Provider>
   );
 }

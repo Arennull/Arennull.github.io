@@ -4,6 +4,7 @@ import {
   BRIDGE,
   CHAIN,
   HOUSES,
+  SITES,
   START,
   VILLAGE,
   WATER_LEVEL,
@@ -14,6 +15,7 @@ import {
   walkable,
   type Spot,
 } from './terrain';
+import { PLACES } from '../game/places';
 import { Wanderer, wayTo } from './wanderer';
 
 /** Walks for up to `seconds` and says how far from the goal it ended. */
@@ -61,6 +63,15 @@ describe('the traveller', () => {
     const foot: Spot = [BEACON[0] - 4, BEACON[1] + 4];
     expect(walk(START, foot, 30)).toBeLessThan(1);
     expect(walk(foot, START, 30)).toBeLessThan(1);
+  });
+
+  it('can walk to every place of the map from the village, and to the hall from any of them', () => {
+    for (const id of PLACES) {
+      const { stop } = SITES[id];
+      expect(walkable(...stop), id).toBe(true);
+      expect(walk(START, stop, 45), `to ${id}`).toBeLessThan(1);
+      expect(walk(stop, SITES.hall.stop, 60), `from ${id}`).toBeLessThan(1);
+    }
   });
 
   it('walks round the houses, not through them', () => {

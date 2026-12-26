@@ -12,7 +12,7 @@ export interface Project {
   metrics: { value: string; label: L10n }[];
   stack: string[];
   url?: string;
-  /** Tower to select in the city when the card asks for it. */
+  /** Fragment of the Archive that tells more about it. */
   neuron?: string;
 }
 

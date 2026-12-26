@@ -8,13 +8,17 @@ export interface Drawing {
 }
 
 const FRAME = /^=== (.+)$/;
-const TINT = /^---$/;
+const TINT = /^---(?: (\S+))?$/;
+
+const fill = (row: string, colour: string) =>
+  row.replace(/\S(?:.*\S)?/, (solid) => colour.repeat(solid.length));
 
 const pad = (rows: string[], width: number) => rows.map((row) => row.padEnd(width));
 
 /**
  * Reads a drawing file. Each drawing starts with `=== name`; after `---` comes
  * its colour map. A cell that is blank but has a colour is solid and dark.
+ * `--- abc` instead gives one colour to each row, from its first letter to its last.
  */
 export function parseArt(text: string): Record<string, Drawing> {
   const drawings: Record<string, Drawing> = {};
@@ -48,6 +52,8 @@ export function parseArt(text: string): Record<string, Drawing> {
       target = art;
     } else if (TINT.test(line)) {
       target = tint;
+      const colours = TINT.exec(line)![1];
+      if (colours) tint.push(...art.map((row, i) => fill(row, colours[i] ?? ' ')));
     } else {
       target.push(line);
     }

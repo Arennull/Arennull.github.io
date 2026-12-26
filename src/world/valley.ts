@@ -1,8 +1,19 @@
 import * as THREE from 'three';
-import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import type { Rgb } from '../engine/CellLayer';
-import { materialId, type Material } from '../engine/materials';
 import { seeded } from '../lib/random';
+import {
+  Builder,
+  DARK_STONE,
+  PINE,
+  PLASTER,
+  ROOF,
+  TRUNK,
+  WINDOW,
+  WOOD,
+  at,
+  tower,
+} from './builder';
+import { BRAZIERS, giant, landmarks, scaleBeam } from './landmarks';
+import { shotOf } from './shots';
 import {
   groundMaterial,
   propMaterial,
@@ -11,6 +22,7 @@ import {
   waterMaterial,
   type Light,
 } from './surface';
+import { PLACES, TRIALS } from '../game/places';
 import {
   BEACON,
   BRIDGE,
@@ -18,6 +30,7 @@ import {
   CHAIN,
   HALF,
   HOUSES,
+  SITES,
   VILLAGE,
   ground,
   noise,
@@ -28,44 +41,28 @@ import {
 
 const GROUND_STEPS = 230;
 const TREE_TRIES = 9000;
-
-const STONE: Rgb = [0.6, 0.6, 0.62];
-const DARK_STONE: Rgb = [0.4, 0.4, 0.46];
-const WOOD: Rgb = [0.5, 0.33, 0.2];
-const PLASTER: Rgb = [0.78, 0.7, 0.55];
-const ROOF: Rgb = [0.72, 0.36, 0.2];
-const PINE: Rgb = [0.16, 0.4, 0.22];
-const TRUNK: Rgb = [0.34, 0.23, 0.15];
-const WINDOW: Rgb = [1, 0.75, 0.3];
-
-/** Collects simple solids, painted, into one mesh. */
-class Builder {
-  private readonly parts: THREE.BufferGeometry[] = [];
-
-  add(geometry: THREE.BufferGeometry, color: Rgb, material: Material, place: THREE.Matrix4) {
-    const part = geometry.index ? geometry.toNonIndexed() : geometry;
-    part.deleteAttribute('uv');
-    part.deleteAttribute('normal');
-    part.applyMatrix4(place);
-    const count = part.getAttribute('position').count;
-    const tint = new Float32Array(count * 3);
-    for (let i = 0; i < count; i++) tint.set(color, i * 3);
-    part.setAttribute('tint', new THREE.BufferAttribute(tint, 3));
-    part.setAttribute(
-      'kind',
-      new THREE.BufferAttribute(new Float32Array(count).fill(materialId(material)), 1),
-    );
-    this.parts.push(part);
-    return this;
-  }
-
-  build(): THREE.BufferGeometry {
-    return mergeGeometries(this.parts);
-  }
-}
-
-const at = (x: number, y: number, z: number, turn = 0) =>
-  new THREE.Matrix4().makeRotationY(turn).setPosition(x, y, z);
+/** Nothing grows between the camera and what the traveller has come to see: x, z and radius. */
+const CLEARINGS = [
+  ...PLACES.flatMap((id): [number, number, number][] => {
+    const { at: spot, stop } = SITES[id];
+    const [x, , z] = shotOf(id).from;
+    return [
+      [spot[0] * 0.35 + stop[0] * 0.65, spot[1] * 0.35 + stop[1] * 0.65, 17],
+      [x, z, 9],
+      [(x + stop[0]) / 2, (z + stop[1]) / 2, 9],
+    ];
+  }),
+  // From each fire to the peak that answers it.
+  ...TRIALS.flatMap((id, i): [number, number, number][] => {
+    const [x, , z] = BRAZIERS[id];
+    const [dx, dz] = [CHAIN[i]![0] - x, CHAIN[i]![2] - z];
+    const far = Math.hypot(dx, dz);
+    return Array.from({ length: 13 }, (_, n) => {
+      const along = n * 6 - 30;
+      return [x + (dx / far) * along, z + (dz / far) * along, 7 + Math.max(0, along) * 0.12];
+    });
+  }),
+];
 
 function groundGeometry(): THREE.BufferGeometry {
   const plane = new THREE.PlaneGeometry(HALF * 2, HALF * 2, GROUND_STEPS, GROUND_STEPS);
@@ -99,22 +96,6 @@ function house(into: Builder, x: number, z: number, turn: number, size: number) 
   into.add(box(0.6, 1.7, 0.6, 1.1 * size, 4.1 * size, -0.5 * size), DARK_STONE, 'stone', place);
 }
 
-function tower(into: Builder, x: number, y: number, z: number, size: number) {
-  const place = at(x, y, z);
-  const drum = (top: number, bottom: number, height: number, from: number) =>
-    new THREE.CylinderGeometry(top * size, bottom * size, height * size, 9).translate(
-      0,
-      (from + height / 2) * size,
-      0,
-    );
-  into.add(drum(1.5, 2.2, 6, -1), STONE, 'stone', place);
-  into.add(drum(2.1, 1.6, 0.8, 5), DARK_STONE, 'stone', place);
-  into.add(drum(1.5, 0.7, 0.9, 5.8), WOOD, 'wood', place);
-}
-
-/** Height of the bowl of a beacon over its foot, for a tower of size one. */
-export const BOWL = 6.8;
-
 function props(): THREE.BufferGeometry {
   const into = new Builder();
   for (const { x, z, turn, size } of HOUSES) house(into, x, z, turn, size);
@@ -145,6 +126,7 @@ function props(): THREE.BufferGeometry {
       at(x, ground(x, z) + 0.7, z, angle),
     );
   }
+  landmarks(into);
   return into.build();
 }
 
@@ -172,7 +154,9 @@ function plantTrees(tries: number): THREE.Matrix4[] {
       0.75 + random() * 0.85,
     ];
     const height = ground(x, z);
-    const woods = noise(x * 0.028 + 9, z * 0.028 + 3) + (Math.abs(x) > 60 ? 0.12 : 0);
+    const forest = Math.hypot(x - SITES.forest.at[0], z - SITES.forest.at[1]);
+    const woods =
+      noise(x * 0.028 + 9, z * 0.028 + 3) + (Math.abs(x) > 60 ? 0.12 : 0) + (forest < 48 ? 0.3 : 0);
     if (
       woods < 0.45 + chance * 0.4 ||
       height < 1.4 ||
@@ -181,6 +165,7 @@ function plantTrees(tries: number): THREE.Matrix4[] {
       Math.abs(x - riverX(z)) < 9 ||
       Math.hypot(x - VILLAGE[0], z - VILLAGE[1]) < 19 ||
       Math.hypot(x - BEACON[0], z - BEACON[1]) < 15 ||
+      CLEARINGS.some(([cx, cz, clear]) => Math.hypot(x - cx, z - cz) < clear) ||
       slope(x, z) > 1
     ) {
       continue;
@@ -190,7 +175,7 @@ function plantTrees(tries: number): THREE.Matrix4[] {
   return trees;
 }
 
-/** Everything that stands still. */
+/** The valley and all that is built in it. */
 export function buildValley(light: Light, lowPower: boolean) {
   const scene = new THREE.Scene();
   const propsMaterial = propMaterial(light);
@@ -198,11 +183,15 @@ export function buildValley(light: Light, lowPower: boolean) {
   const forest = new THREE.InstancedMesh(treeGeometry(), propsMaterial, trees.length);
   trees.forEach((place, i) => forest.setMatrixAt(i, place));
 
+  const scales = scaleBeam(propsMaterial);
+  const seven = giant(propsMaterial);
   const meshes: THREE.Mesh[] = [
     new THREE.Mesh(groundGeometry(), groundMaterial(light)),
     new THREE.Mesh(waterGeometry(), waterMaterial(light)),
     new THREE.Mesh(props(), propsMaterial),
     forest,
+    scales,
+    seven,
     new THREE.Mesh(new THREE.SphereGeometry(1, 24, 16), skyMaterial(light)),
   ];
   for (const mesh of meshes) {
@@ -219,5 +208,5 @@ export function buildValley(light: Light, lowPower: boolean) {
     }
     forest.dispose();
   };
-  return { scene, dispose };
+  return { scene, scales, seven, dispose };
 }

@@ -1,8 +1,8 @@
 import * as THREE from 'three';
 import { MATERIALS } from '../engine/materials';
-import { BEACON, HALF, ROAD, WATER_LEVEL } from './terrain';
+import { BEACON, HALF, STRETCHES, WATER_LEVEL } from './terrain';
 
-export const MAX_FIRES = 8;
+export const MAX_FIRES = 14;
 /** How far the camera sees, in metres. */
 export const FAR = 520;
 
@@ -110,7 +110,13 @@ const material = (
     blending: THREE.NoBlending,
   });
 
-const road = ROAD.map(([x, z]) => `vec2(${x.toFixed(2)}, ${z.toFixed(2)})`).join(', ');
+const stretches = STRETCHES.map(
+  (ends) =>
+    `vec4(${ends
+      .flat()
+      .map((v) => v.toFixed(2))
+      .join(', ')})`,
+).join(', ');
 
 export const groundMaterial = (light: Light) =>
   material(
@@ -126,14 +132,15 @@ void main() {
     /* glsl */ `
 in vec3 vAt;
 in vec3 vNormal;
-const vec2 ROAD[${ROAD.length}] = vec2[${ROAD.length}](${road});
+const vec4 ROADS[${STRETCHES.length}] = vec4[${STRETCHES.length}](${stretches});
 
 float roadDistance(vec2 p) {
   float best = 1e6;
-  for (int i = 0; i < ${ROAD.length - 1}; i++) {
-    vec2 d = ROAD[i + 1] - ROAD[i];
-    float t = clamp(dot(p - ROAD[i], d) / dot(d, d), 0.0, 1.0);
-    best = min(best, length(p - ROAD[i] - d * t));
+  for (int i = 0; i < ${STRETCHES.length}; i++) {
+    vec2 a = ROADS[i].xy;
+    vec2 d = ROADS[i].zw - a;
+    float t = clamp(dot(p - a, d) / dot(d, d), 0.0, 1.0);
+    best = min(best, length(p - a - d * t));
   }
   return best;
 }
@@ -204,7 +211,7 @@ out vec3 vTint;
 flat out float vKind;
 uniform float uTime;
 void main() {
-  vec4 at = vec4(position, 1.0);
+  vec4 at = modelMatrix * vec4(position, 1.0);
   vTint = tint;
   #ifdef USE_INSTANCING
     at = instanceMatrix * at;

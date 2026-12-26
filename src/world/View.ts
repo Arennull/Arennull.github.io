@@ -21,15 +21,26 @@ export class View {
   readonly target = new THREE.Vector3();
   cols = 1;
   rows = 1;
+  /** How far the middle of the picture moves left and up, as a share of its size. */
+  private readonly lean = { x: 0, y: 0 };
+  private aspect = 1;
   private readonly point = new THREE.Vector3();
 
   resize(cols: number, rows: number, aspect: number) {
     this.cols = cols;
     this.rows = rows;
-    this.camera.aspect = aspect;
+    this.aspect = aspect;
     // On a phone held upright the same angle would show a sliver of the valley.
     this.camera.fov = aspect < 1 ? FIELD_OF_VIEW + 16 : FIELD_OF_VIEW;
-    this.camera.updateProjectionMatrix();
+    this.shift(this.lean.x, this.lean.y);
+  }
+
+  /** Makes room for what the page puts over the picture. */
+  shift(x: number, y: number) {
+    this.lean.x = x;
+    this.lean.y = y;
+    // It also sets the aspect of the camera, from the full size.
+    this.camera.setViewOffset(this.aspect, 1, x * this.aspect, y, this.aspect, 1);
   }
 
   /** Glides towards a shot; `pull` is how fast, in e-folds per second. */
@@ -57,7 +68,7 @@ export class View {
       col: ((this.point.x + 1) / 2) * this.cols,
       row: ((1 - this.point.y) / 2) * this.rows,
       depth: distance / FAR,
-      colsPerMetre: this.cols / (2 * half * this.camera.aspect),
+      colsPerMetre: this.cols / (2 * half * this.aspect),
       rowsPerMetre: this.rows / (2 * half),
     };
   }

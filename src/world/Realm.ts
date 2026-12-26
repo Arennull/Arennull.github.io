@@ -1,21 +1,52 @@
 import * as THREE from 'three';
 import { AsciiRenderer } from '../engine/AsciiRenderer';
 import { loadFont } from '../engine/glyphs';
-import { Dragon } from './dragon';
+import { PLACES, TRIALS, type PlaceId, type TrialId } from '../game/places';
+import { BOWL } from './builder';
+import {
+  Bolts,
+  Echo,
+  drawBeam,
+  drawEyes,
+  drawPasser,
+  drawPerson,
+  drawSky,
+  type EchoId,
+  type Person,
+  type Sky,
+} from './cast';
+import { Dragon, type Pose } from './dragon';
 import { Sparks, drawFlame } from './flames';
+import { ANVIL, BRAZIERS, CHIMNEY } from './landmarks';
 import { Lettering } from './lettering';
+import { facing, shotOf } from './shots';
 import { FAR, createLight, type Light } from './surface';
-import { BEACON, CHAIN, footing, ground, smoothstep, type Spot } from './terrain';
-import { BOWL, buildValley } from './valley';
+import { BEACON, CHAIN, SITES, footing, ground, smoothstep, type Spot } from './terrain';
+import { buildValley } from './valley';
 import { View } from './View';
 import { Wanderer } from './wanderer';
 
-export type Mode = 'title' | 'walk' | 'dragon';
+/** What the picture is showing. */
+export type Scene =
+  | { kind: 'title' }
+  /** The tale of how the fires went out, one line at a time. */
+  | { kind: 'prologue'; beat: number }
+  | { kind: 'walk' }
+  /** Close to the traveller, to hear the ember. */
+  | { kind: 'close' }
+  | { kind: 'place'; id: PlaceId }
+  /** A fire has just been lit, and a far peak answers it. */
+  | { kind: 'answer'; id: TrialId }
+  | { kind: 'boss'; rear: boolean }
+  /** The great beacon burns and the day comes. */
+  | { kind: 'dawn' }
+  | { kind: 'epilogue' };
 
 export interface RealmState {
-  /** The traveller is close enough to light the beacon. */
-  near: boolean;
-  lit: boolean;
+  /** The place the traveller has reached, if any. */
+  near: PlaceId | null;
+  /** The place the story leads to: steps left, and which way it lies on the screen, in eighths. */
+  goal: { metres: number; turn: number } | null;
 }
 
 export interface RealmOptions {
@@ -25,14 +56,24 @@ export interface RealmOptions {
   onState: (state: RealmState) => void;
 }
 
-const REACH = 9;
+/** How much of the picture the page covers, 0–1 from the right and from below. */
+export interface Inset {
+  right: number;
+  bottom: number;
+}
+
+const REACH = 7.5;
 const CAMERA_DISTANCE = 17;
 const PITCH = { rest: 0.34, min: 0.12, max: 1 };
 const RING_SPEED = 48;
 const HOPE_SECONDS = 7;
-/** When the first far beacon answers, and how long between one and the next. */
+/** When the first far beacon answers at the end, and how long between one and the next. */
 const ANSWER = { first: 2.2, gap: 1.5 };
-const SHOT_SECONDS = 11.5;
+/** How long the camera stays on the fire that has just been lit before it looks at the peak. */
+const KINDLE_SECONDS = 2.6;
+/** The prologue line in which the fires go out, and seconds between one and the next. */
+const DARKENING = { beat: 4, first: 0.5, gap: 0.75 };
+const TRAVEL_SECONDS = 0.45;
 /** Seconds between two frames on small machines, which draw half of them. */
 const LOW_POWER_FRAME = 1 / 31;
 const MAX_FRAME = 0.05;
@@ -56,10 +97,25 @@ const KEYS: Record<string, Spot> = {
 };
 const DRAG_START = 6;
 
-const vec = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
+type Point = readonly [number, number, number];
 
-const BEACON_FIRE = [BEACON[0], ground(...BEACON) + BOWL, BEACON[1]] as const;
-const FAR_FIRES = CHAIN.map(([x, y, z]) => [x, y + BOWL * 1.5, z] as const);
+const over = ([x, z]: Spot, height: number): Point => [x, ground(x, z) + height, z];
+
+const BEACON_FIRE = over(BEACON, BOWL);
+const FAR_FIRES = CHAIN.map(([x, y, z]): Point => [x, y + BOWL * 1.5, z]);
+
+/** Who lives where: they stand to one side, so the traveller never hides them. */
+const PEOPLE: { who: Person; at: Spot; only?: 'won' | 'epilogue' }[] = [
+  { who: 'oswin', at: [-29.5, 42.5] },
+  { who: 'ilse', at: [-55.5, -86.5] },
+  { who: 'dorn', at: [59, 38.5] },
+  { who: 'bruna', at: [-57.4, 98.6] },
+  { who: 'whelp', at: [38.6, 86.5], only: 'won' },
+  { who: 'oswin', at: [42, 86.5], only: 'epilogue' },
+];
+
+const ECHO_AT = over([-63.2, -17.5], 8.5);
+const SKY_AT = over([-52, -90], 13.5);
 
 /** The living picture: the valley, who walks it and what burns in it. */
 export class Realm {
@@ -69,21 +125,30 @@ export class Realm {
   private readonly valley: ReturnType<typeof buildValley>;
   private readonly wanderer = new Wanderer();
   private readonly sparks: Sparks;
+  private readonly smoke: Sparks;
   private readonly dragon: Dragon;
   private readonly lettering: Lettering;
+  private readonly echo = new Echo();
+  private readonly bolts = new Bolts();
   private readonly keys = new Set<string>();
   private readonly observer: ResizeObserver;
   private readonly abort = new AbortController();
 
-  private mode: Mode = 'title';
-  private state: RealmState = { near: false, lit: false };
+  private scene: Scene = { kind: 'title' };
+  private state: RealmState = { near: null, goal: null };
   private frame = 0;
   private last = 0;
   private time = 0;
-  private modeSince = 0;
-  private litSince = -1;
+  private sceneSince = 0;
+  private leftTitle = false;
+  private fires: readonly TrialId[] = [];
+  /** When each fire was lit, for those lit while watching. */
+  private readonly litSince = new Map<TrialId, number>();
+  private won = false;
+  private goal: PlaceId | null = null;
   /** Follows the light the story asks for: see `uHope`. */
   private hope = 0;
+  private wantedHope = 0;
   private yaw = Math.PI / 4;
   private pitch = PITCH.rest;
   private coarse = 0;
@@ -92,6 +157,22 @@ export class Realm {
   private paceSettled = false;
   private cut = true;
   private drag: { x: number; y: number; moved: boolean; id: number } | null = null;
+  private inset: Inset = { right: 0, bottom: 0 };
+  private readonly lean: Inset = { right: 0, bottom: 0 };
+  /** A trip in the dark: where to, and since when. */
+  private trip: { id: PlaceId; since: number; moved: boolean; arrive: () => void } | null = null;
+  private shake = 0;
+
+  // What the trials move.
+  private sky: Sky | null = null;
+  private tilt = { wanted: 0, now: 0, speed: 0 };
+  private rise = { wanted: 0, now: 0 };
+  private heat = 0;
+  private pose: Pose = { breath: 0, wound: 0, heart: 0, undone: 0, struck: 0 };
+  private wanted = { wound: 0, heart: 0, undone: 0 };
+  private roarSince = -99;
+  /** How far it has reared up, showing its chest. */
+  private rearing = 0;
 
   static async create(host: HTMLElement, options: RealmOptions): Promise<Realm> {
     // The letters are measured from the typeface: it has to be there first.
@@ -109,7 +190,8 @@ export class Realm {
     this.renderer = new AsciiRenderer(this.canvas);
     host.append(this.canvas);
     this.valley = buildValley(this.light, options.lowPower);
-    this.sparks = new Sparks(options.lowPower ? 60 : 180);
+    this.sparks = new Sparks(options.lowPower ? 90 : 260);
+    this.smoke = new Sparks(options.lowPower ? 16 : 40);
     this.dragon = new Dragon(this.renderer.lineTable);
     this.lettering = new Lettering(options.title, this.renderer.inkTable);
     this.observer = new ResizeObserver(() => this.resize());
@@ -120,26 +202,127 @@ export class Realm {
     this.frame = requestAnimationFrame(this.tick);
   }
 
-  setMode(mode: Mode) {
-    if (mode === this.mode) return;
-    this.mode = mode;
-    this.modeSince = this.time;
+  /** Where the traveller is, for the map. */
+  get position(): { x: number; z: number; heading: number } {
+    return { x: this.wanderer.x, z: this.wanderer.z, heading: this.wanderer.heading };
+  }
+
+  setScene(scene: Scene) {
+    const before = this.scene;
+    this.scene = scene;
+    const same =
+      before.kind === scene.kind &&
+      (scene.kind !== 'place' || (before.kind === 'place' && before.id === scene.id));
+    if (same && scene.kind !== 'prologue') return;
+    this.sceneSince = this.time;
+    this.leftTitle = before.kind === 'title';
+    // Entering a place while travelling leaves the journey there.
+    this.trip = null;
     this.keys.clear();
     this.wanderer.halt();
-    if (this.options.reducedMotion) this.cut = true;
+    if (scene.kind === 'answer') this.litSince.set(scene.id, this.time);
+    // Every journey starts at the same bend of the road, also the second one.
+    if (scene.kind === 'prologue') this.wanderer.reset();
+    if (scene.kind === 'boss') {
+      this.dragon.sweep();
+      this.pose = { breath: 0, wound: 0, heart: 0, undone: 0, struck: 0 };
+      this.wanted = { wound: 0, heart: 0, undone: 0 };
+    }
+    // From one end of the valley to the other the camera cuts, or it would cross the mountains.
+    const far = ['title', 'prologue', 'boss', 'dawn', 'epilogue'];
+    const leap = far.includes(scene.kind) !== far.includes(before.kind) || scene.kind === 'boss';
+    if (this.options.reducedMotion || leap) this.cut = true;
+    if (scene.kind === 'walk' && far.includes(before.kind)) this.lookAhead();
   }
 
-  /** Sets the beacon alight, if the traveller is next to it. */
-  lightBeacon() {
-    if (!this.state.near || this.state.lit) return;
-    this.litSince = this.time;
-    this.wanderer.halt();
-    this.publish({ ...this.state, lit: true });
+  /** What the story has lit so far. */
+  setProgress(fires: readonly TrialId[], won: boolean, hope: number) {
+    this.fires = fires;
+    this.won = won;
+    this.wantedHope = hope;
   }
 
-  /** Walks to the foot of the beacon. */
-  walkToBeacon() {
-    this.wanderer.goTo([BEACON[0] - 4, BEACON[1] + 4]);
+  /** Where the thread of light falls. */
+  setGoal(goal: PlaceId | null) {
+    this.goal = goal;
+  }
+
+  setInset(inset: Inset) {
+    this.inset = inset;
+  }
+
+  walkTo(id: PlaceId) {
+    this.wanderer.goTo(SITES[id].stop);
+  }
+
+  /** Closes its eyes here and opens them there. */
+  travel(id: PlaceId, arrive: () => void) {
+    if (this.options.reducedMotion) {
+      this.stand(id);
+      arrive();
+      return;
+    }
+    this.trip = { id, since: this.time, moved: false, arrive };
+  }
+
+  showEcho(id: EchoId | null) {
+    this.echo.show(id);
+  }
+
+  /** Burns two words together; `power` and `clarity` go from 0 to 1. */
+  cast(power: number, clarity: number, land: () => void) {
+    const strike = () => {
+      this.echo.hit(clarity);
+      this.burst(ECHO_AT, 10 + power * 70, 0.8 + power * 1.6);
+      this.shake = Math.max(this.shake, power * 0.5);
+      land();
+    };
+    if (this.options.reducedMotion) return strike();
+    const { x, y, z } = this.wanderer;
+    this.bolts.cast([x, y + 3, z], ECHO_AT, power, strike);
+  }
+
+  showSky(sky: Sky | null) {
+    this.sky = sky;
+  }
+
+  /** Which way the scales lean, from -1 to 1. */
+  weigh(tilt: number) {
+    this.tilt.wanted = tilt;
+  }
+
+  /** How much of Seven has got up, from 0 to 1. A blow makes the ground shake. */
+  raise(height: number, blow = false) {
+    this.rise.wanted = height;
+    if (!blow) return;
+    this.shake = 1;
+    this.burst(over(SITES.golems.at, 2), 60, 1.4);
+  }
+
+  /** How hot the metal is, from 0 to 1. */
+  setHeat(heat: number) {
+    this.heat = heat;
+  }
+
+  /** The hammer falls. */
+  strike(power: number) {
+    this.burst(ANVIL, 20 + power * 90, 0.9 + power * 1.5);
+    this.shake = Math.max(this.shake, 0.2 + power * 0.5);
+  }
+
+  /** The dragon loses a lie, or gains a heart. */
+  wound(change: Partial<{ wound: number; heart: number; undone: number }>, blow = false) {
+    Object.assign(this.wanted, change);
+    if (blow) {
+      this.pose.struck = 1;
+      this.shake = 0.5;
+    }
+    if (this.options.reducedMotion) Object.assign(this.pose, change, { struck: 0 });
+  }
+
+  /** It breathes its words out. */
+  roar() {
+    this.roarSince = this.time;
   }
 
   dispose() {
@@ -151,9 +334,51 @@ export class Realm {
     this.canvas.remove();
   }
 
-  private publish(state: RealmState) {
-    this.state = state;
-    this.options.onState(state);
+  /** A blow throws sparks, unless the visitor asked for calm. */
+  private burst(at: readonly [number, number, number], rate: number, speed: number) {
+    if (!this.options.reducedMotion) this.sparks.feed(...at, rate, 1, speed);
+  }
+
+  /** Puts the traveller in front of a place. */
+  private stand(id: PlaceId) {
+    const [x, z] = SITES[id].stop;
+    Object.assign(this.wanderer, { x, z, heading: facing(id) });
+    this.wanderer.halt();
+    this.yaw = facing(id);
+    this.pitch = PITCH.rest;
+    this.cut = true;
+  }
+
+  private lookAhead() {
+    this.yaw = this.wanderer.heading;
+    this.pitch = PITCH.rest;
+  }
+
+  private publish() {
+    const { wanderer, state } = this;
+    const walking = this.scene.kind === 'walk';
+    const near = walking
+      ? (PLACES.find((id) => {
+          const { stop } = SITES[id];
+          return Math.hypot(wanderer.x - stop[0], wanderer.z - stop[1]) < REACH;
+        }) ?? null)
+      : state.near;
+    let goal: RealmState['goal'] = null;
+    if (walking && this.goal) {
+      const { stop } = SITES[this.goal];
+      const [dx, dz] = [stop[0] - wanderer.x, stop[1] - wanderer.z];
+      const turn = Math.round((Math.atan2(dx, -dz) - this.yaw) / (Math.PI / 4));
+      goal = { metres: Math.round(Math.hypot(dx, dz) / 5) * 5, turn: ((turn % 8) + 8) % 8 };
+    }
+    if (
+      near === state.near &&
+      goal?.metres === state.goal?.metres &&
+      goal?.turn === state.goal?.turn
+    ) {
+      return;
+    }
+    this.state = { near, goal };
+    this.options.onState(this.state);
   }
 
   private resize() {
@@ -181,6 +406,10 @@ export class Realm {
     );
   }
 
+  private get walking() {
+    return this.scene.kind === 'walk' && !this.trip;
+  }
+
   private listen() {
     const { signal } = this.abort;
     const { canvas } = this;
@@ -188,8 +417,7 @@ export class Realm {
       'keydown',
       (e) => {
         const typing = e.target instanceof HTMLElement && e.target.closest('dialog, input');
-        if (this.mode !== 'walk' || typing || e.ctrlKey || e.metaKey || e.altKey) return;
-        if (e.code === 'KeyE') this.lightBeacon();
+        if (!this.walking || typing || e.ctrlKey || e.metaKey || e.altKey) return;
         if (!(e.code in KEYS)) return;
         this.keys.add(e.code);
         e.preventDefault();
@@ -203,7 +431,7 @@ export class Realm {
       'pointerdown',
       (e) => {
         // Only the main button and the first finger.
-        if (this.mode !== 'walk' || e.button !== 0 || !e.isPrimary) return;
+        if (!this.walking || e.button !== 0 || !e.isPrimary) return;
         this.drag = { x: e.clientX, y: e.clientY, moved: false, id: e.pointerId };
         canvas.setPointerCapture(e.pointerId);
       },
@@ -228,7 +456,7 @@ export class Realm {
         const { drag } = this;
         if (!drag || drag.id !== e.pointerId) return;
         this.drag = null;
-        if (drag.moved || this.mode !== 'walk') return;
+        if (drag.moved || !this.walking) return;
         const box = canvas.getBoundingClientRect();
         const spot = this.view.pick(
           (e.clientX - box.left) / box.width,
@@ -296,70 +524,153 @@ export class Realm {
 
   private step(dt: number) {
     this.time += dt;
-    const { wanderer, state } = this;
-    const sinceLit = this.litSince < 0 ? -1 : this.time - this.litSince;
-    const watching = sinceLit >= 0 && sinceLit < SHOT_SECONDS && !this.options.reducedMotion;
-
-    if (this.mode === 'walk' && !watching) wanderer.update(this.push(), dt);
+    const calm = this.options.reducedMotion;
+    const { wanderer } = this;
+    if (this.walking) wanderer.update(this.push(), dt);
     else wanderer.moving = false;
-    const near =
-      this.mode === 'walk' && Math.hypot(wanderer.x - BEACON[0], wanderer.z - BEACON[1]) < REACH;
-    if (near !== state.near) this.publish({ ...state, near });
+    this.takeTrip();
+    this.publish();
 
-    this.light.uTime.value = this.options.reducedMotion ? FROZEN : this.time;
-    this.hope = this.nextHope(sinceLit, dt);
+    const age = this.time - this.sceneSince;
+    this.light.uTime.value = calm ? FROZEN : this.time;
+    this.hope = this.nextHope(age, dt);
     this.light.uHope.value = this.hope;
     this.light.uWave.value =
-      this.options.reducedMotion || sinceLit < 0 || sinceLit > 7 ? -1 : sinceLit * RING_SPEED;
+      calm || this.scene.kind !== 'dawn' || age > 7 ? -1 : Math.max(0, age - 0.4) * RING_SPEED;
 
-    this.moveCamera(dt, watching);
+    this.moveProps(dt, calm);
+    this.moveCamera(age, dt);
     this.view.update();
     this.light.uCamera.value.copy(this.view.position);
-    this.paint(dt, sinceLit);
-    this.renderer.fade = this.options.reducedMotion ? 1 : Math.min(1, this.time / 1.4);
+    this.paint(age, dt);
+    this.renderer.fade = calm ? 1 : Math.min(1, this.time / 1.4, this.eyelids(age));
     this.renderer.render(this.valley.scene, this.view.camera);
   }
 
-  /** The title remembers the kingdom alight; setting out, night falls on it. */
-  private nextHope(sinceLit: number, dt: number): number {
-    // Only the walk in which it was lit sees the dawn come with the wave.
-    const dawning = sinceLit >= 0 && this.modeSince <= this.litSince;
-    if (this.mode === 'walk' && dawning && !this.options.reducedMotion) {
-      return smoothstep(0.4, HOPE_SECONDS, sinceLit);
+  private takeTrip() {
+    const { trip } = this;
+    if (!trip) return;
+    const age = this.time - trip.since;
+    if (age > TRAVEL_SECONDS && !trip.moved) {
+      trip.moved = true;
+      this.stand(trip.id);
+    }
+    if (age > TRAVEL_SECONDS * 2) {
+      this.trip = null;
+      trip.arrive();
+    }
+  }
+
+  /** The picture goes dark while travelling, and opens slowly on some scenes. */
+  private eyelids(age: number): number {
+    if (this.trip) {
+      return Math.abs((this.time - this.trip.since) / TRAVEL_SECONDS - 1);
+    }
+    if (this.scene.kind === 'boss' || this.scene.kind === 'epilogue') return smoothstep(0, 1, age);
+    if (this.scene.kind === 'close') return smoothstep(0, 1.6, age);
+    return 1;
+  }
+
+  /** The title and the tale remember the kingdom alight; then night falls on it. */
+  private nextHope(age: number, dt: number): number {
+    const { scene } = this;
+    const calm = this.options.reducedMotion;
+    if (scene.kind === 'dawn' && !calm) {
+      return Math.max(this.hope, smoothstep(0.4, HOPE_SECONDS, age));
     }
     const wanted =
-      this.mode === 'title' ? 0.62 : this.mode === 'dragon' ? 0.12 : Number(sinceLit >= 0);
-    if (this.options.reducedMotion || this.time < 0.1) return wanted;
+      scene.kind === 'title'
+        ? this.won
+          ? 0.95
+          : 0.62
+        : scene.kind === 'prologue'
+          ? [0.62, 0.7, 0.5, 0.26, 0.06, 0][scene.beat]!
+          : scene.kind === 'boss'
+            ? 0.12 + this.pose.heart * 0.12
+            : scene.kind === 'dawn'
+              ? 1
+              : this.wantedHope;
+    if (calm || this.time < 0.1) return wanted;
     return this.hope + (wanted - this.hope) * (1 - Math.exp(-dt * 1.1));
   }
 
-  private moveCamera(dt: number, watching: boolean) {
-    const { wanderer } = this;
-    const still = this.options.reducedMotion;
-    const place = vec(0, 0, 0);
-    const look = vec(0, 0, 0);
-    let pull: number;
-    if (this.mode === 'title') {
-      const sway = still ? 0 : this.time * 0.06;
-      place.set(4 + Math.sin(sway) * 20, 15 + Math.sin(sway * 1.7) * 2.5, 88);
-      look.set(12 + Math.sin(sway) * 5, 33, -40);
+  private moveProps(dt: number, calm: boolean) {
+    const { tilt, rise, pose, wanted, valley, lean, inset } = this;
+    if (calm) {
+      Object.assign(tilt, { now: tilt.wanted, speed: 0 });
+      rise.now = rise.wanted;
+      Object.assign(lean, inset);
+      this.shake = 0;
+    } else {
+      // A heavy beam: it goes past its place and comes back.
+      tilt.speed += ((tilt.wanted - tilt.now) * 14 - tilt.speed * 2.6) * dt;
+      tilt.now += tilt.speed * dt;
+      const ease = (rate: number) => 1 - Math.exp(-dt * rate);
+      rise.now += (rise.wanted - rise.now) * ease(1.6);
+      lean.right += (inset.right - lean.right) * ease(3);
+      lean.bottom += (inset.bottom - lean.bottom) * ease(3);
+      pose.wound += (wanted.wound - pose.wound) * ease(1.5);
+      pose.heart += (wanted.heart - pose.heart) * ease(1.2);
+      pose.undone += (wanted.undone - pose.undone) * ease(0.55);
+      pose.struck = Math.max(0, pose.struck - dt * 1.4);
+      this.shake = Math.max(0, this.shake - dt * 1.8);
+    }
+    const lit = this.fires.includes('golems');
+    const height = Math.max(rise.now, lit ? 1 : 0);
+    const breath = lit && !calm ? Math.sin(this.time * 1.1) * 0.12 : 0;
+    valley.scales.rotation.z = tilt.now * 0.3 + (calm ? 0 : Math.sin(this.time * 0.7) * 0.012);
+    valley.seven.position.y = (height - 1) * 7.5 + breath;
+    this.view.shift(lean.right / 2, lean.bottom / 2);
+  }
+
+  private moveCamera(age: number, dt: number) {
+    const { wanderer, scene } = this;
+    const calm = this.options.reducedMotion;
+    const place = new THREE.Vector3();
+    const look = new THREE.Vector3();
+    let pull = 1.6;
+    const sway = calm ? 0 : Math.sin(this.time * 0.35);
+
+    if (scene.kind === 'title') {
+      const turn = calm ? 0 : this.time * 0.06;
+      place.set(4 + Math.sin(turn) * 20, 15 + Math.sin(turn * 1.7) * 2.5, 88);
+      look.set(12 + Math.sin(turn) * 5, 33, -40);
       pull = 1.2;
-    } else if (this.mode === 'dragon') {
-      const sway = still ? 0 : Math.sin(this.time * 0.4);
-      place.set(-6 + sway * 2, 11, 40);
-      look.set(8, 25, -60);
-      pull = 1.8;
-    } else if (watching) {
+    } else if (scene.kind === 'prologue') {
+      this.tellCamera(scene.beat, calm ? 0 : age, place, look);
+      pull = 0.8;
+    } else if (scene.kind === 'boss') {
+      place.set(BEACON[0] - 5 + sway * 1.6, BEACON_FIRE[1] + 1.5, BEACON[1] + 25);
+      look.set(BEACON[0] - 2, BEACON_FIRE[1] + 9, BEACON[1] - 60);
+    } else if (scene.kind === 'dawn') {
       // Step back from the fire and look at the mountains, where the others answer.
-      const answering = (this.time - this.litSince - ANSWER.first + 0.4) / ANSWER.gap;
-      const spot = CHAIN[Math.max(0, Math.min(CHAIN.length - 1, Math.floor(answering)))]!;
-      const [dx, dz] = [spot[0] - BEACON[0], spot[2] - BEACON[1]];
-      const far = Math.hypot(dx, dz);
-      place.set(BEACON[0] - (dx / far) * 27, BEACON_FIRE[1] + 9, BEACON[1] - (dz / far) * 27);
-      // High summits need the head tilted back; the fire stays in the upper third.
-      const climb = Math.atan2(spot[1] + BOWL - place.y, far + 27) - 0.17;
-      look.copy(place).add(vec((dx / far) * 60, Math.tan(climb) * 60, (dz / far) * 60));
+      const answering = (age - ANSWER.first + 0.4) / ANSWER.gap;
+      this.lookAtPeak(Math.max(0, Math.min(CHAIN.length - 1, Math.floor(answering))), place, look);
       pull = 1.9;
+    } else if (scene.kind === 'answer') {
+      if (age < KINDLE_SECONDS || calm) {
+        const [x, y, z] = BRAZIERS[scene.id];
+        const [sx, , sz] = shotOf(scene.id).from;
+        const far = Math.hypot(sx - x, sz - z);
+        place.set(x + ((sx - x) / far) * 13, y + 1.5, z + ((sz - z) / far) * 13);
+        look.set(x, y + 1.6, z);
+        pull = 2.4;
+      } else {
+        this.lookAtPeak(TRIALS.indexOf(scene.id), place, look, BRAZIERS[scene.id]);
+        pull = 1.7;
+      }
+    } else if (scene.kind === 'place' || scene.kind === 'epilogue') {
+      const { from, to } = shotOf(scene.kind === 'place' ? scene.id : 'hall');
+      place.set(from[0] + sway * 1.4, from[1], from[2]);
+      look.set(...to);
+    } else if (scene.kind === 'close') {
+      const front = wanderer.heading + 0.5;
+      place.set(
+        wanderer.x + Math.sin(front) * 9,
+        wanderer.y + 2.6,
+        wanderer.z - Math.cos(front) * 9,
+      );
+      look.set(wanderer.x, wanderer.y + 2.4, wanderer.z);
     } else {
       if (wanderer.moving && !this.drag) {
         const behind = Math.atan2(
@@ -377,67 +688,235 @@ export class Realm {
       const y = wanderer.y + 1.5 + Math.sin(this.pitch) * CAMERA_DISTANCE;
       place.set(x, Math.max(y, ground(x, z) + 1.6), z);
       look.set(wanderer.x, wanderer.y + 3.2, wanderer.z);
-      pull = this.time - this.modeSince < 2.5 ? 2.4 : 7;
+      pull = age < 2.5 ? 2.4 : 7;
     }
     this.view.aim(place, look, this.cut ? Infinity : pull, dt);
     this.cut = false;
     // Never let it sink into a hill on the way.
-    const { position } = this.view;
+    const { position, target } = this.view;
     position.y = Math.max(position.y, ground(position.x, position.z) + 1.4);
+    if (this.shake > 0) {
+      const jolt = this.shake ** 2 * 0.9;
+      target.x += Math.sin(this.time * 61) * jolt;
+      target.y += Math.sin(this.time * 73) * jolt;
+    }
   }
 
-  private paint(dt: number, sinceLit: number) {
+  /** Each line of the tale has its own view of the valley. */
+  private tellCamera(beat: number, age: number, place: THREE.Vector3, look: THREE.Vector3) {
+    const [bx, by, bz] = BEACON_FIRE;
+    if (beat === 0) {
+      place.set(bx - 34 + age, by + 7, bz + 40);
+      look.set(bx, by + 6, bz);
+    } else if (beat === 1) {
+      place.set(bx - 14, by + 8 + age * 0.4, bz + 26);
+      look.set(bx + 6, by + 24, bz - 90);
+    } else if (beat === 2) {
+      place.set(-2 + age, 22, 62);
+      look.set(-30, 5, 40);
+    } else {
+      place.set(4, 13 + age * 0.35, 84);
+      look.set(12, 40 - (beat - 3) * 4, -50);
+    }
+  }
+
+  /** Looks at a far peak from behind the fire it answers. */
+  private lookAtPeak(
+    index: number,
+    place: THREE.Vector3,
+    look: THREE.Vector3,
+    [x, y, z] = BEACON_FIRE,
+  ) {
+    const [px, py, pz] = CHAIN[index]!;
+    const [dx, dz] = [px - x, pz - z];
+    const far = Math.hypot(dx, dz);
+    place.set(x - (dx / far) * 27, y + 9, z - (dz / far) * 27);
+    // High summits need the head tilted back; the fire stays in the upper third.
+    const climb = Math.atan2(py + BOWL - place.y, far + 27) - 0.17;
+    look.copy(place).add(new THREE.Vector3((dx / far) * 60, Math.tan(climb) * 60, (dz / far) * 60));
+  }
+
+  /** How long each peak has been burning, or null while it is dark. */
+  private peakAge(index: number, age: number): number | null {
+    const { scene } = this;
+    const id = TRIALS[index]!;
+    if (scene.kind === 'title') return 99;
+    if (scene.kind === 'prologue') {
+      if (scene.beat < DARKENING.beat) return 99;
+      if (scene.beat > DARKENING.beat || this.options.reducedMotion) return null;
+      return age < DARKENING.first + index * DARKENING.gap ? 99 : null;
+    }
+    if (scene.kind === 'dawn') {
+      return this.options.reducedMotion ? 9 : age - ANSWER.first - index * ANSWER.gap;
+    }
+    if (this.won) return 99;
+    if (!this.fires.includes(id) && !(scene.kind === 'answer' && scene.id === id)) return null;
+    const since = this.litSince.get(id);
+    return since === undefined || this.options.reducedMotion
+      ? 99
+      : this.time - since - KINDLE_SECONDS - 0.7;
+  }
+
+  private beaconAge(age: number): number | null {
+    const { scene } = this;
+    if (scene.kind === 'title') return 99;
+    if (scene.kind === 'prologue') {
+      const out = DARKENING.first + CHAIN.length * DARKENING.gap;
+      return scene.beat < DARKENING.beat ||
+        (scene.beat === DARKENING.beat && age < out && !this.options.reducedMotion)
+        ? 99
+        : null;
+    }
+    if (scene.kind === 'dawn') return this.options.reducedMotion ? 99 : age;
+    return this.won ? 99 : null;
+  }
+
+  private paint(age: number, dt: number) {
     const { layer } = this.renderer;
-    const { view, wanderer } = this;
+    const { view, wanderer, scene } = this;
     const calm = this.options.reducedMotion;
     const time = calm ? FROZEN : this.time;
-    const fires = this.light.uFires.value;
+    const lights = this.light.uFires.value;
     const flicker = 0.9 + 0.1 * Math.sin(time * 11) * Math.sin(time * 4.3);
     layer.clear();
-    for (const fire of fires) fire.w = 0;
+    for (const light of lights) light.w = 0;
 
-    // In the memory of the title every beacon burns.
-    if (this.mode === 'title') sinceLit = 99;
-    if (sinceLit >= 0) {
-      const size = 3.4 * smoothstep(0, 1.2, sinceLit) * (1 + 0.8 * Math.exp(-sinceLit * 1.4));
-      drawFlame(layer, view, BEACON_FIRE, size, time);
-      fires[0]!.set(...BEACON_FIRE, 1.5 * flicker * smoothstep(0, 1, sinceLit));
-      if (!calm) this.sparks.feed(...BEACON_FIRE, 26, dt);
-      FAR_FIRES.forEach((spot, i) => {
-        const age = calm ? 9 : sinceLit - ANSWER.first - i * ANSWER.gap;
-        if (age < 0) return;
-        const grown = smoothstep(0, 0.8, age);
-        drawFlame(layer, view, spot, (7 + 8 * Math.exp(-age * 1.6)) * grown, time + i * 7);
-        fires[2 + i]!.set(...spot, 2.6 * grown * flicker);
-      });
+    this.paintFires(age, dt, time, flicker);
+
+    const story = scene.kind === 'title' || scene.kind === 'prologue';
+    if (!story) {
+      for (const { who, at, only } of PEOPLE) {
+        const here = !only || (only === 'won' ? this.won : scene.kind === 'epilogue');
+        if (here) drawPerson(layer, view, who, at, time);
+      }
+      if (scene.kind !== 'answer' && scene.kind !== 'dawn' && scene.kind !== 'epilogue') {
+        wanderer.draw(
+          layer,
+          view,
+          scene.kind === 'close' ? wanderer.heading + 2.9 : this.yaw,
+          time,
+        );
+      }
+      lights[1]!.set(wanderer.x, wanderer.y + 2.4, wanderer.z, 0.42 * flicker);
     }
-
-    if (this.mode === 'walk') {
-      wanderer.draw(layer, view, this.yaw, time);
-      fires[1]!.set(wanderer.x, wanderer.y + 2.4, wanderer.z, 0.42 * flicker);
+    if (scene.kind === 'walk' && this.goal) {
+      drawBeam(layer, view, SITES[this.goal].at, time, 1);
     }
-
-    if (this.mode === 'dragon') this.paintDragon(dt);
+    if (scene.kind === 'walk' && !this.won && !calm) drawPasser(layer, this.time, 47);
+    if (scene.kind === 'prologue' && scene.beat >= 3) {
+      const open = scene.beat === 3 ? smoothstep(0.8, 2.6, age) : scene.beat === 4 ? 1 : 0;
+      drawEyes(layer, calm && open > 0 ? 1 : open, time);
+    }
+    if (scene.kind === 'place') this.paintTrial(scene.id, dt, time);
+    if (scene.kind === 'boss') this.paintDragon(scene.rear, age, dt);
+    if (!calm) this.bolts.draw(layer, view, dt);
     this.sparks.update(layer, view, dt);
+    this.smoke.update(layer, view, dt);
 
-    const age = this.time - this.modeSince;
-    const strength = this.mode === 'title' ? 1 : Math.max(0, 1 - age * 1.6);
-    const shown = this.mode === 'title' ? age : this.time;
-    this.lettering.draw(layer, calm ? 60 : shown, strength);
+    const title = scene.kind === 'title';
+    const strength = title ? 1 : this.leftTitle ? 1 - age * 1.6 : 0;
+    this.lettering.draw(layer, calm ? 60 : title ? age : this.time, strength);
   }
 
-  private paintDragon(dt: number) {
-    const { layer, cols, rows } = this.renderer;
-    const age = this.time - this.modeSince;
+  private paintFires(age: number, dt: number, time: number, flicker: number) {
+    const { layer } = this.renderer;
+    const { view, scene } = this;
     const calm = this.options.reducedMotion;
-    const rise = calm ? 1 : smoothstep(0.4, 3.6, age);
+    const lights = this.light.uFires.value;
+
+    const beacon = this.beaconAge(age);
+    if (beacon !== null) {
+      const size = 3.4 * smoothstep(0, 1.2, beacon) * (1 + 0.8 * Math.exp(-beacon * 1.4));
+      drawFlame(layer, view, BEACON_FIRE, size, time);
+      lights[0]!.set(...BEACON_FIRE, 1.5 * flicker * smoothstep(0, 1, beacon));
+      if (!calm) this.sparks.feed(...BEACON_FIRE, 26, dt);
+    }
+    FAR_FIRES.forEach((spot, i) => {
+      const lit = this.peakAge(i, age);
+      if (lit === null || lit < 0) return;
+      const grown = smoothstep(0, 0.8, lit);
+      drawFlame(layer, view, spot, (7 + 8 * Math.exp(-lit * 1.6)) * grown, time + i * 7);
+      lights[2 + i]!.set(...spot, 2.6 * grown * flicker);
+    });
+    TRIALS.forEach((id, i) => {
+      const kindling = scene.kind === 'answer' && scene.id === id;
+      const always = scene.kind === 'title' || (scene.kind === 'prologue' && scene.beat < 4);
+      if (!kindling && !always && !this.won && !this.fires.includes(id)) return;
+      const since = this.litSince.get(id);
+      const lit = since === undefined || calm ? 9 : this.time - since - 0.5;
+      if (lit < 0) return;
+      const spot = BRAZIERS[id];
+      const grown = smoothstep(0, 0.9, lit);
+      drawFlame(layer, view, spot, (2.2 + 2.6 * Math.exp(-lit * 1.3)) * grown, time + i * 3);
+      lights[7 + i]!.set(...spot, 1.1 * grown * flicker);
+      if (kindling && !calm && lit < 1.6) this.sparks.feed(...spot, 70, dt, 1.3);
+    });
+    // The forge never went out completely.
+    if (!calm && scene.kind !== 'boss') this.smoke.feed(...CHIMNEY, 5, dt, 0.5);
+  }
+
+  private paintTrial(id: PlaceId, dt: number, time: number) {
+    const { layer } = this.renderer;
+    const { view } = this;
+    const lights = this.light.uFires.value;
+    if (id === 'forest') {
+      const at = view.project(...ECHO_AT);
+      if (at) this.echo.draw(layer, at.col, at.row, 0.001, time, dt);
+      lights[12]!.set(...ECHO_AT, 0.7);
+    }
+    if (id === 'archive' && this.sky) {
+      drawSky(layer, view, SKY_AT, time * 0.05, this.sky, time, 1);
+      lights[12]!.set(...SKY_AT, this.sky.joined ? 1 : 0.45);
+    }
+    if (id === 'forge') {
+      lights[12]!.set(ANVIL[0], ANVIL[1] + 0.6, ANVIL[2], 0.15 + this.heat * 1.3);
+      const at = view.project(...ANVIL);
+      if (at && this.heat > 0.05) {
+        const wide = Math.max(2, Math.round(at.colsPerMetre * 1.1));
+        for (let x = -wide; x <= wide; x++) {
+          for (const y of [0, -1]) {
+            const heat = this.heat * (1 - Math.abs(x / wide) * 0.35);
+            layer.char(
+              Math.round(at.col) + x,
+              Math.round(at.row) + y,
+              y ? '=' : '#',
+              [Math.min(1, 0.3 + heat), heat ** 1.7 * 0.85, heat ** 4 * 0.6],
+              { depth: at.depth - 0.004, glow: heat, paper: 0.1 },
+            );
+          }
+        }
+      }
+    }
+    if (id === 'golems') {
+      const awake = Math.max(this.rise.now, this.fires.includes('golems') ? 1 : 0);
+      const [x, z] = SITES.golems.at;
+      lights[12]!.set(x - 1, ground(x, z) + 8 * awake, z + 4, awake * 0.6);
+    }
+  }
+
+  private paintDragon(rear: boolean, age: number, dt: number) {
+    const { layer, cols, rows } = this.renderer;
+    const { pose, lean } = this;
+    const calm = this.options.reducedMotion;
+    const up = calm ? 1 : smoothstep(0.4, 3.6, age);
     // It comes up from behind the hills, then over them.
-    const depth = (calm || age > 2.6 ? 26 : 150) / FAR;
-    const cycle = (age - 4) % 6.5;
-    const breath =
-      calm || age < 4 ? 0 : smoothstep(0, 0.5, cycle) * (1 - smoothstep(2.2, 2.9, cycle));
-    const row = rows * (0.4 + (1 - rise) * 0.8);
-    this.dragon.draw(layer, cols / 2, row, depth, calm ? 0.4 : this.time, calm ? 0 : dt, breath);
-    this.light.uFires.value[1]!.set(2, 16, 6, 0.5 + breath * 2.6);
+    const depth = (calm || age > 2.6 ? 42 : 150) / FAR;
+    const since = this.time - this.roarSince;
+    pose.breath = calm ? 0 : smoothstep(0, 0.4, since) * (1 - smoothstep(1.7, 2.4, since));
+    this.rearing += ((rear ? 1 : 0) - this.rearing) * (calm ? 1 : 1 - Math.exp(-dt * 1.4));
+    const middle = 0.4 - lean.bottom * 0.12 - this.rearing * 0.3;
+    this.dragon.draw(
+      layer,
+      (cols / 2) * (1 - lean.right),
+      rows * (middle + (1 - up) * 0.9),
+      depth,
+      calm ? 0.4 : this.time,
+      calm ? 0 : dt,
+      pose,
+    );
+    const [x, y, z] = BEACON_FIRE;
+    const light = this.light.uFires.value[12]!;
+    light.set(x - 2, y + 8, z + 6, 0.35 + pose.breath * 2.4 + pose.heart * 1.4);
+    if (pose.breath > 0.3) this.shake = Math.max(this.shake, 0.35);
   }
 }

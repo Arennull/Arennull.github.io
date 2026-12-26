@@ -40,12 +40,14 @@ export function wayTo(from: Spot, to: Spot): Spot[] {
   return eastBank(to) ? [west, east, to] : [east, west, to];
 }
 
+const START_HEADING = Math.PI / 4;
+
 /** The traveller the visitor guides. */
 export class Wanderer {
   x = START[0];
   z = START[1];
   /** Direction of travel, in radians: 0 looks north, a quarter turn looks east. */
-  heading = Math.PI / 4;
+  heading = START_HEADING;
   moving = false;
   private way: Spot[] = [];
   private walked = 0;
@@ -62,6 +64,13 @@ export class Wanderer {
     this.way = wayTo([this.x, this.z], spot);
     this.stuck = 0;
     this.closest = Infinity;
+  }
+
+  /** Back to where the tale begins. */
+  reset() {
+    [this.x, this.z] = START;
+    this.heading = START_HEADING;
+    this.halt();
   }
 
   halt() {

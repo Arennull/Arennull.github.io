@@ -28,15 +28,9 @@ export function I18nProvider({ children }: { children: ReactNode }) {
     document.title = strings[lang].meta.title;
   }, [lang]);
 
-  useEffect(() => {
-    const onPop = () => setLangState(langFromPath(location.pathname));
-    window.addEventListener('popstate', onPop);
-    return () => window.removeEventListener('popstate', onPop);
-  }, []);
-
   const setLang = useCallback((next: Lang) => {
     if (langFromPath(location.pathname) !== next) {
-      history.pushState(null, '', pathForLang(next) + location.search + location.hash);
+      history.replaceState(null, '', pathForLang(next) + location.search + location.hash);
     }
     setLangState(next);
   }, []);

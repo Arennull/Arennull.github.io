@@ -1,4 +1,4 @@
-import { useEffect, useState, type RefObject } from 'react';
+import { useEffect, useMemo, useState, type KeyboardEvent, type MouseEvent } from 'react';
 
 export function useMediaQuery(query: string): boolean {
   const [matches, setMatches] = useState(() => window.matchMedia(query).matches);
@@ -13,22 +13,44 @@ export function useMediaQuery(query: string): boolean {
 
 export const useReducedMotion = () => useMediaQuery('(prefers-reduced-motion: reduce)');
 
-/** Phones and small machines get fewer particles and no post-processing. */
+/** Phones and small machines get fewer trees, fewer particles and fewer frames. */
 export function useLowPower(): boolean {
   const narrow = useMediaQuery('(max-width: 820px)');
   return narrow || (navigator.hardwareConcurrency ?? 8) <= 4;
 }
 
-export function useInView(ref: RefObject<Element | null>): boolean {
-  const [inView, setInView] = useState(true);
-  useEffect(() => {
-    const el = ref.current;
-    if (!el) return;
-    const observer = new IntersectionObserver(([entry]) => setInView(!!entry?.isIntersecting));
-    observer.observe(el);
-    return () => observer.disconnect();
-  }, [ref]);
-  return inView;
+/** How soon and how near a click has to follow another to be the second half of a double one. */
+const DOUBLE = { ms: 400, px: 24 };
+
+/**
+ * Handlers for the root of the game. A double click, or a key held down, must not press
+ * the button that has just come up under the pointer: only the one it was aimed at.
+ */
+export function useSteadyHand() {
+  return useMemo(() => {
+    let last: { at: number; x: number; y: number; button: Element | null } | null = null;
+    return {
+      onClickCapture: (e: MouseEvent) => {
+        // The keyboard and screen readers click with no pointer.
+        if (e.detail === 0) return;
+        const button = e.target instanceof Element ? e.target.closest('button, .said') : null;
+        const now = { at: performance.now(), x: e.clientX, y: e.clientY, button };
+        const double =
+          last !== null &&
+          now.at - last.at < DOUBLE.ms &&
+          Math.hypot(now.x - last.x, now.y - last.y) < DOUBLE.px;
+        if (double && button !== last?.button) {
+          e.stopPropagation();
+          e.preventDefault();
+          return;
+        }
+        last = now;
+      },
+      onKeyDownCapture: (e: KeyboardEvent) => {
+        if (e.repeat && e.key === 'Enter') e.preventDefault();
+      },
+    };
+  }, []);
 }
 
 /** Reveals `text` a few characters at a time. Returns the full text when disabled. */

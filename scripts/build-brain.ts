@@ -1,6 +1,6 @@
 /**
  * Builds src/data/brain.json: embeds every knowledge fragment, prepared query,
- * game concept and lab chunk, links nearest neighbours and projects to 3D.
+ * rune and echo, links nearest neighbours and projects to 3D.
  *
  * Run with `npm run build:brain` after editing anything under content/.
  * The first run downloads the embedding model (~120 MB) into the local cache.
@@ -9,17 +9,9 @@ import { writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { pipeline } from '@huggingface/transformers';
 import { UMAP } from 'umap-js';
-import {
-  CHUNK_OVERLAPS,
-  CHUNK_SIZES,
-  chunkChars,
-  chunkingQuestions,
-  chunkingText,
-  concepts,
-} from '../content/games';
 import { knowledge } from '../content/knowledge';
 import { queries } from '../content/queries';
-import { chunkText } from '../src/lib/chunker';
+import { echoes, runes } from '../content/runes';
 import { seeded } from '../src/lib/random';
 import { LANGS, type BrainData, type L10n } from '../src/lib/types';
 import { cosine, encodeVec, meanVec, normalize, type Vec } from '../src/lib/vector';
@@ -91,26 +83,18 @@ const positions = centred.map(
     }) as [number, number, number],
 );
 
-console.log('Embedding queries, concepts and lab chunks…');
+console.log('Embedding queries, runes and echoes…');
 const queryVecs = await embedAllLangs(queries.map((q) => q.question));
-const conceptVecs = await embedAllLangs(concepts.map((c) => c.label));
 
-const chunking = {} as BrainData['chunking'];
-for (const lang of LANGS) {
-  const configs = [];
-  for (const size of CHUNK_SIZES) {
-    for (const overlap of CHUNK_OVERLAPS) {
-      const chunks = chunkText(chunkingText[lang], chunkChars(lang, size), overlap);
-      const vecs = await embed(chunks.map((c) => c.text));
-      configs.push({ size, overlap, vecs: vecs.map(encodeVec) });
-    }
-  }
-  const questionVecs = await embed(chunkingQuestions.map((q) => q.question[lang]));
-  chunking[lang] = {
-    configs,
-    questions: chunkingQuestions.map((q, i) => ({ id: q.id, vec: encodeVec(questionVecs[i]!) })),
-  };
-}
+/**
+ * Single words all lean the same way, and some lean so much that they look close
+ * to everything. Taking their mean away leaves what tells each one apart.
+ */
+const wordVecs = await embedAllLangs([...runes, ...echoes].map((r) => r.word));
+const common = wordVecs[0]!.map(
+  (_, d) => wordVecs.reduce((s, v) => s + v[d]!, 0) / wordVecs.length,
+);
+const wordCodes = wordVecs.map((v) => encodeVec(normalize(v.map((x, d) => x - common[d]!))));
 
 const data: BrainData = {
   model: MODEL,
@@ -118,8 +102,8 @@ const data: BrainData = {
   nodes: knowledge.map((n, i) => ({ id: n.id, pos: positions[i]!, vec: encodeVec(nodeVecs[i]!) })),
   edges: [...edgeMap.values()],
   queries: queries.map((q, i) => ({ id: q.id, vec: encodeVec(queryVecs[i]!) })),
-  concepts: concepts.map((c, i) => ({ id: c.id, vec: encodeVec(conceptVecs[i]!) })),
-  chunking,
+  runes: runes.map((r, i) => ({ id: r.id, vec: wordCodes[i]! })),
+  echoes: echoes.map((e, i) => ({ id: e.id, vec: wordCodes[runes.length + i]! })),
 };
 
 const target = fileURLToPath(new URL('../src/data/brain.json', import.meta.url));
