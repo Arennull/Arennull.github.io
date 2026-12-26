@@ -1,28 +1,34 @@
-# Portfolio de Alejandro Tiscar
+# Verumbra — portfolio de Alejandro Tiscar
 
-Web personal publicada en <https://arennull.github.io>, planteada como un pequeño RPG: el mapa es una ciudad cyberpunk japonesa en 3D donde cada torre es un fragmento de conocimiento, colocado según sus embeddings reales. El visitante viaja de torre en torre, pregunta al Oráculo, gana combates y sube de nivel.
+Web personal publicada en <https://arennull.github.io>: un breve juego de fantasía dibujado con letras. Un dragón que siempre tiene respuesta apagó las almenaras del reino; el visitante, con una brasa que sabe decir «no lo sé», las vuelve a encender. Cada almenara se gana con una habilidad real de ingeniería de IA y con datos reales.
 
 ## Qué hay dentro
 
-- **Pantalla de título** con nueva partida, continuar, sonido e idioma.
-- **Mapa** (Three.js con React Three Fiber, renderizado en píxeles): ciudad generada por código, con rascacielos de ventanas encendidas, carteles de neón con kanji, autopista elevada, tráfico, coches voladores, torii y lluvia. Cada fragmento ocupa la parcela más cercana a la proyección UMAP de su embedding, es más alto cuantas más conexiones tiene y empieza apagado hasta que se descubre. El héroe va por las calles con las flechas del teclado o con clics. En móvil y equipos modestos la escena se aligera sola.
-- **Oráculo**: para cada pregunta se calcula en el navegador la búsqueda vectorial (coseno), la búsqueda por palabras (BM25) y su fusión por rango recíproco. Solo la redacción de la respuesta está escrita de antemano. También admite texto libre (sin modelo en el navegador: los mejores aciertos por palabras prestan sus vectores a la consulta), enseña por dentro la posición de cada fragmento en cada lista y ejecuta en vivo una evaluación de recall y MRR de la propia web.
-- **Combates** por turnos en un dojo, sin preguntas: el samurái elige entre cuatro técnicas (cada enemigo es débil a una), ponerse en guardia, beber té o huir. Tres guardianes y un jefe final, la Alucinación. Aparte hay un **entrenamiento** opcional con tres minijuegos sobre los embeddings reales («Sé el retriever», «Chunking lab» y «Más cerca o más lejos»).
-- **Misiones**: un mapa donde cada proyecto es un lugar en pixel art con su ficha (papel, resultados, herramientas, decisiones y cómo se hizo). **Héroe**: ficha, stack y contacto.
-- Progreso con XP, niveles, objetivos y trofeos, guardado en el navegador. Efectos de sonido y música de dojo en los combates, generados por código y apagados por defecto.
-- En tres idiomas, cada uno con su dirección: `/` (inglés), `/es/` (español) y `/jp/` (japonés). Sin backend y sin claves. Botón «Saltar al CV» para quien no quiera jugar.
+- **Un valle en 3D convertido en letras en tiempo real**: se camina con teclado, clic o dedo, y el mapa lleva a cualquier sitio desde el principio. Solo la cima pide tres fuegos.
+- **Cinco pruebas**, una por almenara:
+  - _Bosque de los Ecos_ (embeddings): se juntan dos palabras y sus vectores reales deciden lo cerca que caen del eco sin nombre.
+  - _Archivo bajo la Montaña_ (RAG): elegir las páginas que respaldan una respuesta. Una vez encendido, admite preguntas libres.
+  - _Torre de la Balanza_ (evaluación): búsqueda vectorial, por palabras e híbrida, medidas en vivo sobre la propia web.
+  - _Ciudadela de los Gólems_ (agentes): dar a un gólem herramientas y límites en el orden correcto.
+  - _La Forja_ (full stack): montar una pieza de extremo a extremo.
+- **La cima**: un dragón que habla del autor. Hay que distinguir lo que sostiene el trabajo de lo que solo suena bien.
+- **La crónica**: todos los proyectos con sus cifras y decisiones, el CV y una versión para imprimir. A un clic desde la portada, sin jugar.
+- En tres idiomas, cada uno con su dirección: `/` (inglés), `/es/` (español) y `/jp/` (japonés). Sin backend y sin claves. La partida se guarda en el navegador; sonido y música, generados por código, apagados por defecto.
+- Con movimiento reducido no hay vuelos de cámara ni destellos. Sin WebGL la historia se juega entera sobre un mapa de letras. Sin JavaScript se lee un resumen con proyectos y contacto.
 
 ## Cómo funciona
 
-- Sin JavaScript se lee un resumen con proyectos y contacto; hay imagen para compartir, datos estructurados, `robots.txt`, `sitemap.xml` y página 404.
+La escena se dibuja en pequeño con Three.js guardando color, profundidad y material. Después, por cada celda se toman seis muestras y se busca en una tabla precalculada la letra que mejor encaja por su forma. Personajes, fuego y dragón se escriben en la misma rejilla, con profundidad. Todo lo que hay que leer es HTML.
 
 ```
-content/                 textos: fragmentos, preguntas, juegos y proyectos (en/es)
+content/                 textos en los tres idiomas: historia, pruebas, runas, fragmentos, proyectos
 scripts/build-brain.ts   vectoriza el contenido y escribe src/data/brain.json
-src/lib/                 lógica pura con tests: vectores, BM25, RRF, troceado, progreso, combate
-src/city/                escena 3D: trazado de la ciudad, decorado y torres
-src/games/               minijuegos de entrenamiento
-src/ui/                  título, HUD, menú, diálogo, combate, sprites y paneles del juego
+src/engine/              motor ASCII: celdas, letras, materiales y capa de dibujo
+src/world/               el valle: terreno, edificios, personajes, dragón, cámara
+src/game/                reglas puras con tests: conjuros, balanza, gólems, forja, jefe, progreso
+src/lib/                 búsqueda pura con tests: vectores, BM25, RRF, evaluación
+src/ui/                  portada, diálogos, pruebas, mapa, crónica y sonido
+src/art/                 personajes dibujados en archivos de texto
 ```
 
 Los embeddings se calculan una vez, al ejecutar `npm run build:brain`, con el modelo multilingüe `paraphrase-multilingual-MiniLM-L12-v2` (384 dimensiones). Los vectores se cuantizan a 8 bits y se guardan en `src/data/brain.json`, que está en el repositorio: ni la CI ni el navegador descargan el modelo.
@@ -51,7 +57,7 @@ npm run dev
 
 1. Edita los archivos de `content/`.
 2. Ejecuta `npm run build:brain`.
-3. Ejecuta `npm run test`. Los tests comprueban que `brain.json` corresponde al contenido y que cada pregunta preparada recupera los fragmentos que cita su respuesta. Si alguno falla, `npx tsx scripts/inspect.ts` muestra en qué posición queda cada cita.
+3. Ejecuta `npm run test`. Los tests comprueban que `brain.json` corresponde al contenido y que cada pregunta preparada recupera los fragmentos que cita su respuesta.
 
 ## Despliegue
 
