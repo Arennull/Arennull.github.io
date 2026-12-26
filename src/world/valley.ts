@@ -12,6 +12,7 @@ import {
   at,
   tower,
 } from './builder';
+import { Knight } from './knight';
 import { BRAZIERS, giant, landmarks, scaleBeam } from './landmarks';
 import { shotOf } from './shots';
 import {
@@ -20,6 +21,7 @@ import {
   skyMaterial,
   waterGeometry,
   waterMaterial,
+  wornMaterial,
   type Light,
 } from './surface';
 import { PLACES, TRIALS } from '../game/places';
@@ -201,12 +203,18 @@ export function buildValley(light: Light, lowPower: boolean) {
   // The sky fills only what the rest leaves empty.
   meshes.at(-1)!.renderOrder = 1;
 
+  const worn = wornMaterial(light);
+  const knight = new Knight(worn);
+  scene.add(knight.group);
+
   const dispose = () => {
+    knight.dispose();
+    worn.dispose();
     for (const mesh of meshes) {
       mesh.geometry.dispose();
       (mesh.material as THREE.Material).dispose();
     }
     forest.dispose();
   };
-  return { scene, scales, seven, dispose };
+  return { scene, scales, seven, knight, dispose };
 }

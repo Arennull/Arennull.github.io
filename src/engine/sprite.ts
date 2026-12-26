@@ -61,21 +61,3 @@ export function parseArt(text: string): Record<string, Drawing> {
   close();
   return drawings;
 }
-
-const MIRROR: Record<string, string> = Object.fromEntries(
-  ['/\\', '()', '<>', '[]', '{}', 'bd', 'pq', "`'", 'LJ'].flatMap(([a, b]) => [
-    [a, b],
-    [b, a],
-  ]) as [string, string][],
-);
-
-const flipRow = (row: string) => [...row].reverse().join('');
-
-/** The same drawing facing the other way. */
-export function mirror(drawing: Drawing): Drawing {
-  return {
-    ...drawing,
-    rows: drawing.rows.map((row) => [...flipRow(row)].map((c) => MIRROR[c] ?? c).join('')),
-    tint: drawing.tint.map(flipRow),
-  };
-}

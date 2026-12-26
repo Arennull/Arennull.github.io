@@ -1,9 +1,12 @@
 import { useEffect, useRef } from 'react';
+import { RANKS } from '../../content/hero';
 import { CHAPTERS } from '../../content/story';
+import { TOP_LEVEL, levelOf } from '../game/hero';
 import { FIRES_NEEDED, isTrial, type PlaceId } from '../game/places';
 import { knownName, nextPlace, summitOpen, type Progress } from '../game/progress';
 import { useI18n } from '../i18n';
 import type { RealmState } from '../world/Realm';
+import { Crest } from './Crest';
 import { useScene, useStage } from './stage';
 
 const ARROWS = ['↑', '↗', '→', '↘', '↓', '↙', '←', '↖'];
@@ -35,6 +38,27 @@ export function Letters({ progress }: { progress: Progress }) {
   );
 }
 
+/** Name, rank and how far it is to the next one. It opens the knight's looks. */
+function Plate({ progress, onOpen }: { progress: Progress; onOpen: () => void }) {
+  const { t, lang } = useI18n();
+  const { hero } = useStage();
+  const level = levelOf(progress);
+  return (
+    <button type="button" className="plate" onClick={onOpen}>
+      <Crest emblem={hero.emblem} color={hero.color} />
+      <span>
+        <b>{hero.name}</b>
+        <small>
+          {t.maker.level(level)} · {RANKS[level - 1]![lang]}
+        </small>
+        <u aria-hidden>
+          <i style={{ width: `${((level - 1) / (TOP_LEVEL - 1)) * 100}%` }} />
+        </u>
+      </span>
+    </button>
+  );
+}
+
 /** What is on screen while walking: where to go, and what can be done here. */
 export function Hud({
   progress,
@@ -45,6 +69,7 @@ export function Hud({
   onMap,
   onProjects,
   onTitle,
+  onHero,
 }: {
   progress: Progress;
   state: RealmState;
@@ -55,6 +80,7 @@ export function Hud({
   onMap: () => void;
   onProjects: () => void;
   onTitle: () => void;
+  onHero: () => void;
 }) {
   const { t } = useI18n();
   const { realm, touch } = useStage();
@@ -89,6 +115,7 @@ export function Hud({
         <button type="button" onClick={onTitle}>
           {t.hud.menu}
         </button>
+        <Plate progress={progress} onOpen={onHero} />
         <Letters progress={progress} />
         <button type="button" onClick={onMap}>
           {t.hud.map}

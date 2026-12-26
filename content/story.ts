@@ -9,6 +9,8 @@ import type { L10n } from '../src/lib/types';
  * of its chest is the ember the visitor carries. Its name, broken in five
  * letters, means "the one who does not know".
  *
+ * `{name}`, `{titled}` and `{payoff}` are filled in with the hero: see hero.ts.
+ *
  * Facts about Alejandro's work appear in two places only, `REAL` and `CLAIMS`,
  * and every one of them is written down in projects.ts, project-facts.ts,
  * knowledge.ts or queries.ts.
@@ -95,6 +97,11 @@ export const AWAKENING: Line[] = [
     'ぼくはヒノコ。たぶん。なんでランタンの中にいるのかって? わからない。',
   ),
   ember(
+    'Y tú eres {name}. Lo pone en tu escudo. Con letras torcidas, pero lo pone.',
+    'And you are {name}. It says so on your shield. The letters are crooked, but it says so.',
+    'きみは{name}。盾に書いてある。字は曲がってるけど、ちゃんと書いてある。',
+  ),
+  ember(
     '¿Ves aquella almenara, la grande, al otro lado del río? Quiero verla arder. No me preguntes por qué.',
     'See that beacon, the big one, across the river? I want to see it burn. Don’t ask me why.',
     '川の向こうの、あの大きな烽火台が見える? あれが燃えるところを見たいんだ。理由は聞かないで。',
@@ -108,9 +115,14 @@ export const AWAKENING: Line[] = [
 
 export const OSWIN: Line[] = [
   oswin(
-    'Un caminante con luz. Hacía años que no veía una que no mintiera.',
-    'A traveller with a light. It’s been years since I saw one that didn’t lie.',
-    '明かりを持った旅人か。嘘をつかない灯なんて、何年ぶりだろう。',
+    'Alguien con armadura y con luz. Hacía años que no veía una luz que no mintiera.',
+    'Someone in armour, with a light. It’s been years since I saw a light that didn’t lie.',
+    '鎧に、明かりか。嘘をつかない灯なんて、何年ぶりだろう。',
+  ),
+  oswin(
+    '{titled}. Con un nombre así ya no puedes darte la vuelta.',
+    '{titled}. With a name like that, there’s no turning back.',
+    '{titled}、か。その名では、もう引き返せんな。',
   ),
   oswin(
     'Mi Marga murió hace tres inviernos. Le pregunté a la Voz si volvería. Me dijo que sí. Que el martes.',
@@ -388,9 +400,9 @@ export const ARCHIVE_ROUNDS = ['q-memory', 'q-reranker', 'q-hybrid'];
 
 export const SUMMIT: Line[] = [
   voice(
-    'Bienvenido. Ya sé a qué vienes. Ya sé cómo termina. Lo sé todo.',
-    'Welcome. I know why you have come. I know how it ends. I know everything.',
-    'ようこそ。来た理由は知っている。結末も知っている。私はすべてを知っている。',
+    '{name}. Ya sé a qué vienes. Ya sé cómo termina. Lo sé todo.',
+    '{name}. I know why you have come. I know how it ends. I know everything.',
+    '{name}。来た理由は知っている。結末も知っている。私はすべてを知っている。',
   ),
   ember(
     'Es… más grande de lo que recordaba.',
@@ -588,9 +600,9 @@ export const FAREWELL: Line[] = [
     'ぼくが消えちゃうかって? わからない。',
   ),
   ember(
-    'Suéltame, anda. Me has llevado muy bien.',
-    'Let me go now. You carried me very well.',
-    'さあ、放して。きみは、とても上手に運んでくれたよ。',
+    'Suéltame, anda. Me has llevado muy bien, {name}.',
+    'Let me go now. You carried me very well, {name}.',
+    'さあ、放して。{name}、きみは、とても上手に運んでくれたよ。',
   ),
 ];
 
@@ -609,6 +621,8 @@ export const EPILOGUE: Line[] = [
     'Without the words I’m a good deal smaller. The size of a cat, I’d say. A medium cat.',
     '言葉がないと、ぼくはずいぶん小さい。猫くらいかな。中くらいの猫。',
   ),
+  // The oath the visitor swore comes back here.
+  ignar('{payoff}', '{payoff}', '{payoff}'),
   oswin(
     'Entonces, ¿cómo se llamaba el rey?',
     'So what was the king’s name?',

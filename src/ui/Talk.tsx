@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { fillIn } from '../../content/hero';
 import { NAMES, type Line } from '../../content/story';
 import { useTyped } from '../hooks';
 import { useI18n } from '../i18n';
@@ -18,12 +19,12 @@ export function Talk({
   onLine?: (index: number) => void;
 }) {
   const { t, lang } = useI18n();
-  const { reducedMotion } = useStage();
+  const { reducedMotion, hero } = useStage();
   const [index, setIndex] = useState(0);
   const [whole, setWhole] = useState(false);
   const button = useRef<HTMLButtonElement>(null);
   const line = lines[Math.min(index, lines.length - 1)]!;
-  const text = line.text[lang];
+  const text = fillIn(line.text[lang], hero, lang);
   const typed = useTyped(text, !reducedMotion && !whole, String(index));
   const saying = typed.length < text.length;
 

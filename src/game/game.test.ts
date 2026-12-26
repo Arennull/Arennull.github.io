@@ -103,7 +103,7 @@ describe('progress', () => {
     expect(restore('{oops')).toEqual(newGame);
     expect(restore('[1]').fires).toEqual([]);
     const saved = restore('{"told":true,"fires":["forest","nowhere","forest"],"won":"yes"}');
-    expect(saved).toEqual({ awake: false, told: true, fires: ['forest'], won: false });
+    expect(saved).toEqual({ ...newGame, told: true, fires: ['forest'] });
     expect(restore(JSON.stringify(saved))).toEqual(saved);
   });
 });

@@ -20,6 +20,8 @@ export function createLight() {
     uFires: { value: Array.from({ length: MAX_FIRES }, () => new THREE.Vector4()) },
     /** Radius of the ring of light that spreads from the beacon, negative when there is none. */
     uWave: { value: -1 },
+    /** Where the knight stands, and how dark the shadow is under the feet. */
+    uFeet: { value: new THREE.Vector4() },
   };
 }
 export type Light = ReturnType<typeof createLight>;
@@ -36,6 +38,7 @@ uniform vec3 uCamera;
 uniform vec3 uSunDirection;
 uniform vec4 uFires[${MAX_FIRES}];
 uniform float uWave;
+uniform vec4 uFeet;
 ${ids}
 
 float hash(vec2 p) {
@@ -165,6 +168,7 @@ void main() {
     color = mix(vec3(0.36, 0.35, 0.40), vec3(0.54, 0.50, 0.50), noise(vAt.xz * 0.3 + vAt.y * 0.2));
   }
   if (vAt.y + wander * 7.0 - steep * 34.0 > 38.0) { material = SNOW; color = vec3(0.92, 0.95, 1.0); }
+  color *= 1.0 - uFeet.w * (1.0 - smoothstep(0.35, 1.25, length(vAt - uFeet.xyz)));
   emit(vAt, lit(vAt, normal, color), material, detail);
 }`,
   );
@@ -231,6 +235,59 @@ void main() {
   vec3 normal = normalize(cross(dFdx(vAt), dFdy(vAt)));
   float detail = noise(vec2(vAt.x + vAt.z, vAt.y) * 2.3);
   emit(vAt, lit(vAt, normal, vTint * (0.85 + 0.3 * detail)), vKind, detail);
+}`,
+    THREE.DoubleSide,
+  );
+
+/** What the knight wears: metal shines, cloth keeps its colour in the dark and embers burn. */
+export const wornMaterial = (light: Light) =>
+  material(
+    light,
+    /* glsl */ `
+in vec3 tint;
+in float kind;
+out vec3 vAt;
+out vec3 vTint;
+flat out float vKind;
+void main() {
+  vec4 at = modelMatrix * vec4(position, 1.0);
+  vAt = at.xyz;
+  vTint = tint;
+  vKind = kind;
+  gl_Position = projectionMatrix * viewMatrix * at;
+}`,
+    /* glsl */ `
+in vec3 vAt;
+in vec3 vTint;
+flat in float vKind;
+void main() {
+  float detail = noise(vec2(vAt.x + vAt.z, vAt.y) * 9.0);
+  if (vKind > EMBER - 0.5) {
+    float flicker = 0.86 + 0.14 * sin(uTime * 11.0 + vAt.y * 9.0) * sin(uTime * 4.7 + vAt.x * 5.0);
+    emit(vAt, vTint * flicker, EMBER, detail);
+    return;
+  }
+  vec3 normal = normalize(cross(dFdx(vAt), dFdy(vAt)));
+  vec3 view = normalize(uCamera - vAt);
+  if (dot(normal, view) < 0.0) normal = -normal;
+  vec3 color = lit(vAt, normal, vTint) * 0.8 + vTint * 0.2;
+  // Edges turn dark, as if inked: it tells an arm from the chest behind it.
+  color *= 0.34 + 0.66 * smoothstep(0.08, 0.62, dot(normal, view));
+  if (vKind < STEEL + 0.5) {
+    // Metal mirrors the sky above and the ground below, and catches every light.
+    float up = reflect(-view, normal).y;
+    color *= 0.4 + 0.72 * smoothstep(-0.45, 0.8, up);
+    float glint = pow(max(dot(normal, normalize(view + uSunDirection)), 0.0), 22.0) * 0.55;
+    vec3 shine = vec3(0.86, 0.92, 1.0) * glint;
+    for (int i = 0; i < ${MAX_FIRES}; i++) {
+      vec3 to = uFires[i].xyz - vAt;
+      float far = length(to);
+      float reach = uFires[i].w / (1.0 + far * far * 0.012);
+      shine += vec3(1.0, 0.66, 0.3) * reach * pow(max(dot(normal, normalize(view + to / far)), 0.0), 18.0);
+    }
+    color += shine * (0.35 + 0.65 * vTint);
+  }
+  emit(vAt, color, vKind, detail);
 }`,
     THREE.DoubleSide,
   );

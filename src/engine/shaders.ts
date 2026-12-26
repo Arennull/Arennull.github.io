@@ -29,6 +29,8 @@ uniform sampler2D uRamps;
 uniform sampler2D uSpriteInk;
 uniform sampler2D uSpriteData;
 uniform float uFireId;
+/** Materials from this one on are worn by the knight. */
+uniform float uWornId;
 
 const int N = ${SAMPLES_X * SAMPLES_Y};
 const float LUMA_GAMMA = 0.8;
@@ -42,6 +44,7 @@ void main() {
   float materials[N];
   float nearest = 2.0;
   float detail = 0.0;
+  float closest = 0.0;
 
   for (int i = 0; i < N; i++) {
     // Samples run from the top left, like the regions of a glyph.
@@ -54,26 +57,46 @@ void main() {
     if (depths[i] < nearest) {
       nearest = depths[i];
       detail = data.g;
+      closest = materials[i];
     }
+  }
+
+  // The knight is cut out from the world as a whole, and in each cell only the
+  // stuff that fills most of it gives the colour: mixed, they would all be mud.
+  bool worn = closest > uWornId - 0.002;
+  float most = closest;
+  if (worn) {
+    int votes[3] = int[3](0, 0, 0);
+    for (int i = 0; i < N; i++) {
+      if (materials[i] < uWornId - 0.002) continue;
+      votes[min(int((materials[i] - uWornId) * 255.0 + 0.5), 2)] += 1;
+    }
+    int best = votes[1] > votes[0] ? 1 : 0;
+    if (votes[2] * 2 > votes[best]) best = 2;
+    most = uWornId + float(best) / 255.0;
   }
 
   float reach = nearest * 1.22 + 0.004;
   vec3 front = vec3(0.0);
   vec3 back = vec3(0.0);
   float count = 0.0;
+  float inked = 0.0;
   float material = 0.0;
   int filled[6] = int[6](0, 0, 0, 0, 0, 0);
   for (int i = 0; i < N; i++) {
-    if (depths[i] <= reach) {
-      front += colors[i];
+    if (worn ? materials[i] > uWornId - 0.002 : depths[i] <= reach) {
+      if (!worn || abs(materials[i] - most) < 0.002) {
+        front += colors[i];
+        inked += 1.0;
+      }
       count += 1.0;
-      material = materials[i];
+      material = worn ? most : materials[i];
       filled[(i / ${SAMPLES_X * 2}) * 2 + (i % ${SAMPLES_X}) / 2] += 1;
     } else {
       back += colors[i];
     }
   }
-  front /= max(count, 1.0);
+  front /= max(inked, 1.0);
   back = count < float(N) ? back / (float(N) - count) : front;
 
   float glyph;
@@ -87,14 +110,14 @@ void main() {
     for (int r = 5; r >= 0; r--) index = index * 5 + filled[r];
     glyph = texelFetch(uTable, ivec2(index % 125, index / 125), 0).r;
     ink = front * 1.9 + 0.05;
-    paper = mix(back, front, 0.2) * 0.42;
+    paper = worn ? front * 0.3 : mix(back, front, 0.2) * 0.42;
   } else {
     if (count <= 2.5) front = back;
     int stage = int(clamp(light * float(${RAMP_STEPS}), 0.0, ${RAMP_STEPS - 1}.0));
     int variant = int(clamp(detail * float(${RAMP_VARIANTS}), 0.0, ${RAMP_VARIANTS - 1}.0));
     glyph = texelFetch(uRamps, ivec2(stage, id * ${RAMP_VARIANTS} + variant), 0).r;
     ink = front * 1.75 + 0.03;
-    paper = front * 0.42;
+    paper = front * (worn ? 0.5 : 0.42);
   }
   // The sky is the only thing with no letters of its own: it writes stars where it shines.
   if (id == 0 && !outline) {
@@ -108,7 +131,8 @@ void main() {
     glyph = star > 0.34 ? 10.0 / 255.0 : star > 0.2 ? 11.0 / 255.0 : star > 0.09 ? 14.0 / 255.0 : 0.0;
     ink = starColor * 1.2;
   }
-  float glow = abs(material - uFireId) < 0.002 ? 1.0 : 0.0;
+  bool burns = abs(material - uFireId) < 0.002 || material > uWornId + 1.5 / 255.0;
+  float glow = burns ? 1.0 : 0.0;
 
   // People, beasts and sparks share the same grid, hidden by whatever stands in front.
   vec4 sprite = texelFetch(uSpriteInk, cell, 0);

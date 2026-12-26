@@ -77,19 +77,23 @@ export class Sparks {
   private sparks: Spark[] = [];
   private owed = 0;
 
-  constructor(private readonly most: number) {}
+  constructor(
+    private readonly most: number,
+    /** Dust gives no light: it takes this colour instead of that of fire. */
+    private readonly dust?: Rgb,
+  ) {}
 
   /** Throws `rate` embers per second from a point. */
-  feed(x: number, y: number, z: number, rate: number, dt: number, force = 1) {
+  feed(x: number, y: number, z: number, rate: number, dt: number, force = 1, wide = 1.6) {
     this.owed += rate * dt;
     while (this.owed >= 1) {
       this.owed -= 1;
       if (this.sparks.length >= this.most) continue;
-      const span = 1.2 + Math.random() * 2.4;
+      const span = (1.2 + Math.random() * 2.4) * (this.dust ? 0.35 : 1);
       this.sparks.push({
-        x: x + (Math.random() - 0.5) * 1.6,
-        y: y + Math.random(),
-        z: z + (Math.random() - 0.5) * 1.6,
+        x: x + (Math.random() - 0.5) * wide,
+        y: y + Math.random() * wide * 0.6,
+        z: z + (Math.random() - 0.5) * wide,
         vx: (Math.random() - 0.3) * 2.6 * force,
         vy: (2 + Math.random() * 4) * force,
         vz: (Math.random() - 0.5) * 2.6 * force,
@@ -109,12 +113,13 @@ export class Sparks {
       const at = view.project(s.x, s.y, s.z);
       if (!at) continue;
       const age = s.life / s.span;
+      const { dust } = this;
       layer.char(
         Math.round(at.col),
         Math.round(at.row),
         age > 0.6 ? '*' : age > 0.3 ? '+' : '.',
-        heatColor(age),
-        { depth: at.depth, glow: age * 0.8, paper: 1 },
+        dust ? (dust.map((v) => v * (0.4 + age * 0.6)) as unknown as Rgb) : heatColor(age),
+        { depth: at.depth, glow: dust ? 0 : age * 0.8, paper: 1 },
       );
     }
   }

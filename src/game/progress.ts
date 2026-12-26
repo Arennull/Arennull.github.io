@@ -1,6 +1,9 @@
+import { restoreHero, type Hero } from './hero';
 import { FIRES_NEEDED, TRIALS, TRUE_NAME, isTrial, type PlaceId, type TrialId } from './places';
 
 export interface Progress {
+  /** Who walks the valley, once the visitor has decided it. */
+  hero: Hero | null;
   /** The prologue has been seen and the ember is awake. */
   awake: boolean;
   /** Oswin has told what the letters are for. */
@@ -11,16 +14,25 @@ export interface Progress {
 }
 
 export type GameEvent =
+  | { type: 'dress'; hero: Hero }
   | { type: 'wake' }
   | { type: 'tell' }
   | { type: 'light'; id: TrialId }
   | { type: 'win' }
   | { type: 'reset' };
 
-export const newGame: Progress = { awake: false, told: false, fires: [], won: false };
+export const newGame: Progress = {
+  hero: null,
+  awake: false,
+  told: false,
+  fires: [],
+  won: false,
+};
 
 export function reduce(state: Progress, event: GameEvent): Progress {
   switch (event.type) {
+    case 'dress':
+      return { ...state, hero: event.hero };
     case 'wake':
       return { ...state, awake: true };
     case 'tell':
@@ -32,7 +44,8 @@ export function reduce(state: Progress, event: GameEvent): Progress {
     case 'win':
       return { ...state, won: true };
     case 'reset':
-      return newGame;
+      // The journey is forgotten, but not who made it.
+      return { ...newGame, hero: state.hero };
   }
 }
 
@@ -65,6 +78,7 @@ export function restore(text: string | null): Progress {
     if (!isObject(saved)) return newGame;
     const fires = Array.isArray(saved.fires) ? (saved.fires as PlaceId[]) : [];
     return {
+      hero: restoreHero(saved.hero),
       awake: saved.awake === true,
       told: saved.told === true,
       fires: [...new Set(fires.filter(isTrial))],

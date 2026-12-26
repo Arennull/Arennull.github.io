@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { AsciiRenderer } from '../engine/AsciiRenderer';
 import { loadFont } from '../engine/glyphs';
+import type { Hero } from '../game/hero';
 import { PLACES, TRIALS, type PlaceId, type TrialId } from '../game/places';
 import { BOWL } from './builder';
 import {
@@ -17,6 +18,7 @@ import {
 } from './cast';
 import { Dragon, type Pose } from './dragon';
 import { Sparks, drawFlame } from './flames';
+import type { Act } from './knight';
 import { ANVIL, BRAZIERS, CHIMNEY } from './landmarks';
 import { Lettering } from './lettering';
 import { facing, shotOf } from './shots';
@@ -29,6 +31,8 @@ import { Wanderer } from './wanderer';
 /** What the picture is showing. */
 export type Scene =
   | { kind: 'title' }
+  /** The knight up close, while the visitor decides who it is. */
+  | { kind: 'hero' }
   /** The tale of how the fires went out, one line at a time. */
   | { kind: 'prologue'; beat: number }
   | { kind: 'walk' }
@@ -63,7 +67,7 @@ export interface Inset {
 }
 
 const REACH = 7.5;
-const CAMERA_DISTANCE = 17;
+const CAMERA_DISTANCE = 9;
 const PITCH = { rest: 0.34, min: 0.12, max: 1 };
 const RING_SPEED = 48;
 const HOPE_SECONDS = 7;
@@ -96,6 +100,11 @@ const KEYS: Record<string, Spot> = {
   ArrowRight: [1, 0],
 };
 const DRAG_START = 6;
+/** While choosing, the knight stands with the great beacon behind, a little turned to one side. */
+const POSING = { yaw: Math.PI / 4, turn: 0.42, distance: 5.4, letters: 0.72 };
+/** Next to the great beacon and facing north, where the dragon comes from. */
+const DUEL = { x: BEACON[0] + 5.5, z: BEACON[1] + 5, heading: 0 };
+const DUST: [number, number, number] = [0.62, 0.55, 0.42];
 
 type Point = readonly [number, number, number];
 
@@ -110,7 +119,7 @@ const PEOPLE: { who: Person; at: Spot; only?: 'won' | 'epilogue' }[] = [
   { who: 'ilse', at: [-55.5, -86.5] },
   { who: 'dorn', at: [59, 38.5] },
   { who: 'bruna', at: [-57.4, 98.6] },
-  { who: 'whelp', at: [38.6, 86.5], only: 'won' },
+  { who: 'whelp', at: [37.4, 86.5], only: 'won' },
   { who: 'oswin', at: [42, 86.5], only: 'epilogue' },
 ];
 
@@ -126,6 +135,7 @@ export class Realm {
   private readonly wanderer = new Wanderer();
   private readonly sparks: Sparks;
   private readonly smoke: Sparks;
+  private readonly dust = new Sparks(40, DUST);
   private readonly dragon: Dragon;
   private readonly lettering: Lettering;
   private readonly echo = new Echo();
@@ -162,6 +172,12 @@ export class Realm {
   /** A trip in the dark: where to, and since when. */
   private trip: { id: PlaceId; since: number; moved: boolean; arrive: () => void } | null = null;
   private shake = 0;
+  /** How far the visitor has turned the knight round to look at it. */
+  private spin = 0;
+  /** Where the knight was before going to change its looks. */
+  private left: { x: number; z: number; heading: number } | null = null;
+
+  private pending: { at: number; then: () => void }[] = [];
 
   // What the trials move.
   private sky: Sky | null = null;
@@ -215,21 +231,47 @@ export class Realm {
       (scene.kind !== 'place' || (before.kind === 'place' && before.id === scene.id));
     if (same && scene.kind !== 'prologue') return;
     this.sceneSince = this.time;
+    if ((before.kind === 'hero') !== (scene.kind === 'hero')) {
+      this.resize();
+      // Other letters, other cost: what was measured before no longer counts.
+      this.trial = null;
+      this.pace = 0;
+    }
     this.leftTitle = before.kind === 'title';
     // Entering a place while travelling leaves the journey there.
     this.trip = null;
+    this.pending = [];
     this.keys.clear();
     this.wanderer.halt();
     if (scene.kind === 'answer') this.litSince.set(scene.id, this.time);
     // Every journey starts at the same bend of the road, also the second one.
-    if (scene.kind === 'prologue') this.wanderer.reset();
+    if (scene.kind === 'prologue' || scene.kind === 'hero') {
+      const { x, z, heading } = this.wanderer;
+      this.left = scene.kind === 'hero' ? { x, z, heading } : null;
+      this.wanderer.reset();
+      this.valley.knight.cut();
+      this.spin = 0;
+    }
+    if (before.kind === 'hero' && scene.kind === 'walk' && this.left) {
+      Object.assign(this.wanderer, this.left);
+      this.valley.knight.cut();
+    }
+    if (before.kind === 'boss' && scene.kind === 'walk') this.stand('summit');
+    // Whatever the way in, the knight faces what is there.
+    if (scene.kind === 'place') this.wanderer.heading = facing(scene.id);
     if (scene.kind === 'boss') {
       this.dragon.sweep();
       this.pose = { breath: 0, wound: 0, heart: 0, undone: 0, struck: 0 };
       this.wanted = { wound: 0, heart: 0, undone: 0 };
     }
     // From one end of the valley to the other the camera cuts, or it would cross the mountains.
-    const far = ['title', 'prologue', 'boss', 'dawn', 'epilogue'];
+    if (scene.kind === 'boss' || scene.kind === 'dawn') {
+      this.stand('summit');
+      Object.assign(this.wanderer, DUEL);
+    }
+    if (scene.kind === 'epilogue') this.stand('hall');
+    if (scene.kind === 'dawn' || before.kind === 'answer') this.valley.knight.act('raise');
+    const far = ['title', 'hero', 'prologue', 'boss', 'dawn', 'epilogue'];
     const leap = far.includes(scene.kind) !== far.includes(before.kind) || scene.kind === 'boss';
     if (this.options.reducedMotion || leap) this.cut = true;
     if (scene.kind === 'walk' && far.includes(before.kind)) this.lookAhead();
@@ -240,6 +282,20 @@ export class Realm {
     this.fires = fires;
     this.won = won;
     this.wantedHope = hope;
+  }
+
+  /** Puts on the knight what the visitor has picked. */
+  dress(hero: Hero, level: number) {
+    this.valley.knight.dress(hero, level);
+  }
+
+  /** Turns the knight round, in radians. */
+  turn(by: number) {
+    this.spin += by;
+  }
+
+  act(kind: Act) {
+    this.valley.knight.act(kind);
   }
 
   /** Where the thread of light falls. */
@@ -278,8 +334,12 @@ export class Realm {
       land();
     };
     if (this.options.reducedMotion) return strike();
-    const { x, y, z } = this.wanderer;
-    this.bolts.cast([x, y + 3, z], ECHO_AT, power, strike);
+    this.act('cast');
+    // The words leave from the weapon, once it points at the echo.
+    this.after(0.32, () => {
+      const { x, y, z } = this.valley.knight.tip;
+      this.bolts.cast([x, y, z], ECHO_AT, power, strike);
+    });
   }
 
   showSky(sky: Sky | null) {
@@ -306,6 +366,7 @@ export class Realm {
 
   /** The hammer falls. */
   strike(power: number) {
+    this.act('swing');
     this.burst(ANVIL, 20 + power * 90, 0.9 + power * 1.5);
     this.shake = Math.max(this.shake, 0.2 + power * 0.5);
   }
@@ -315,6 +376,7 @@ export class Realm {
     Object.assign(this.wanted, change);
     if (blow) {
       this.pose.struck = 1;
+      this.act('swing');
       this.shake = 0.5;
     }
     if (this.options.reducedMotion) Object.assign(this.pose, change, { struck: 0 });
@@ -323,6 +385,7 @@ export class Realm {
   /** It breathes its words out. */
   roar() {
     this.roarSince = this.time;
+    this.act('brace');
   }
 
   dispose() {
@@ -332,6 +395,11 @@ export class Realm {
     this.valley.dispose();
     this.renderer.dispose();
     this.canvas.remove();
+  }
+
+  /** Does something in a moment, unless the scene has changed by then. */
+  private after(seconds: number, then: () => void) {
+    this.pending.push({ at: this.time + seconds, then });
   }
 
   /** A blow throws sparks, unless the visitor asked for calm. */
@@ -344,6 +412,7 @@ export class Realm {
     const [x, z] = SITES[id].stop;
     Object.assign(this.wanderer, { x, z, heading: facing(id) });
     this.wanderer.halt();
+    this.valley.knight.cut();
     this.yaw = facing(id);
     this.pitch = PITCH.rest;
     this.cut = true;
@@ -385,7 +454,8 @@ export class Realm {
     const { clientWidth: width, clientHeight: height } = this.host;
     if (width === 0 || height === 0) return;
     const small = width < 700;
-    const grow = COARSER[this.coarse]!;
+    // Up close the letters are finer: there is little else to draw.
+    const grow = COARSER[this.coarse]! * (this.posing ? POSING.letters : 1);
     const [w, h] = small ? [5.5, 9.5] : [7, 12];
     const aspect = this.renderer.resize(width, height, w * grow, h * grow);
     this.view.resize(this.renderer.cols, this.renderer.rows, aspect);
@@ -410,6 +480,10 @@ export class Realm {
     return this.scene.kind === 'walk' && !this.trip;
   }
 
+  private get posing() {
+    return this.scene.kind === 'hero';
+  }
+
   private listen() {
     const { signal } = this.abort;
     const { canvas } = this;
@@ -431,7 +505,7 @@ export class Realm {
       'pointerdown',
       (e) => {
         // Only the main button and the first finger.
-        if (!this.walking || e.button !== 0 || !e.isPrimary) return;
+        if ((!this.walking && !this.posing) || e.button !== 0 || !e.isPrimary) return;
         this.drag = { x: e.clientX, y: e.clientY, moved: false, id: e.pointerId };
         canvas.setPointerCapture(e.pointerId);
       },
@@ -444,7 +518,8 @@ export class Realm {
         if (!drag || drag.id !== e.pointerId) return;
         const [dx, dy] = [e.clientX - drag.x, e.clientY - drag.y];
         if (!drag.moved && Math.hypot(dx, dy) < DRAG_START) return;
-        this.yaw -= dx * 0.005;
+        if (this.posing) this.turn(-dx * 0.012);
+        else this.yaw -= dx * 0.005;
         this.pitch = Math.max(PITCH.min, Math.min(PITCH.max, this.pitch + dy * 0.004));
         this.drag = { ...drag, x: e.clientX, y: e.clientY, moved: true };
       },
@@ -456,6 +531,7 @@ export class Realm {
         const { drag } = this;
         if (!drag || drag.id !== e.pointerId) return;
         this.drag = null;
+        if (!drag.moved && this.posing) this.act('flourish');
         if (drag.moved || !this.walking) return;
         const box = canvas.getBoundingClientRect();
         const spot = this.view.pick(
@@ -529,6 +605,7 @@ export class Realm {
     if (this.walking) wanderer.update(this.push(), dt);
     else wanderer.moving = false;
     this.takeTrip();
+    this.moveKnight(dt, calm);
     this.publish();
 
     const age = this.time - this.sceneSince;
@@ -545,6 +622,28 @@ export class Realm {
     this.paint(age, dt);
     this.renderer.fade = calm ? 1 : Math.min(1, this.time / 1.4, this.eyelids(age));
     this.renderer.render(this.valley.scene, this.view.camera);
+  }
+
+  private moveKnight(dt: number, calm: boolean) {
+    const { wanderer, scene, posing } = this;
+    const { knight } = this.valley;
+    const due = this.pending.filter(({ at }) => at <= this.time);
+    this.pending = this.pending.filter(({ at }) => at > this.time);
+    for (const { then } of due) then();
+
+    knight.group.visible =
+      scene.kind !== 'title' && scene.kind !== 'prologue' && scene.kind !== 'answer';
+    const heading = posing ? POSING.yaw + Math.PI + POSING.turn + this.spin : wanderer.heading;
+    const { x, y, z, moving, walked } = wanderer;
+    const landed = knight.update({ x, y, z, heading, moving, walked }, dt, calm);
+    this.light.uFeet.value.set(x, y, z, knight.group.visible ? 0.6 : 0);
+    if (calm) return;
+    if (landed) this.dust.feed(x, y, z, 5, 1, 0.22, 0.5);
+    if (posing) this.sparks.feed(x, y, z, 5, dt, 0.35, 5);
+    if (knight.group.visible && knight.burning) {
+      const { tip } = knight;
+      this.sparks.feed(tip.x, tip.y - 0.3, tip.z, 9, dt, 0.22, 0.25);
+    }
   }
 
   private takeTrip() {
@@ -589,7 +688,9 @@ export class Realm {
             ? 0.12 + this.pose.heart * 0.12
             : scene.kind === 'dawn'
               ? 1
-              : this.wantedHope;
+              : scene.kind === 'hero'
+                ? 0.4
+                : this.wantedHope;
     if (calm || this.time < 0.1) return wanted;
     return this.hope + (wanted - this.hope) * (1 - Math.exp(-dt * 1.1));
   }
@@ -639,13 +740,27 @@ export class Realm {
     } else if (scene.kind === 'prologue') {
       this.tellCamera(scene.beat, calm ? 0 : age, place, look);
       pull = 0.8;
+    } else if (scene.kind === 'hero') {
+      const { yaw } = POSING;
+      // With the panel below there is less height for the same knight.
+      const distance = POSING.distance * (1 + this.lean.bottom * 0.65);
+      place.set(
+        wanderer.x - Math.sin(yaw) * distance + sway * 0.12,
+        wanderer.y + 1.75,
+        wanderer.z + Math.cos(yaw) * distance,
+      );
+      look.set(wanderer.x, wanderer.y + 1.38, wanderer.z);
     } else if (scene.kind === 'boss') {
-      place.set(BEACON[0] - 5 + sway * 1.6, BEACON_FIRE[1] + 1.5, BEACON[1] + 25);
-      look.set(BEACON[0] - 2, BEACON_FIRE[1] + 9, BEACON[1] - 60);
+      // From behind the knight's right shoulder, looking up at what comes over the hills.
+      const { x, y, z } = wanderer;
+      const [sin, cos] = [Math.sin(wanderer.heading), Math.cos(wanderer.heading)];
+      place.set(x - sin * 7 + cos * (3 + sway * 0.3), y + 1.9, z + cos * 7 + sin * 3);
+      look.set(x + sin * 20 + cos * 3, y + 5.5, z - cos * 20 + sin * 3);
     } else if (scene.kind === 'dawn') {
-      // Step back from the fire and look at the mountains, where the others answer.
+      // The knight turns to each mountain as its fire answers.
       const answering = (age - ANSWER.first + 0.4) / ANSWER.gap;
-      this.lookAtPeak(Math.max(0, Math.min(CHAIN.length - 1, Math.floor(answering))), place, look);
+      const index = Math.max(0, Math.min(CHAIN.length - 1, Math.floor(answering)));
+      this.lookPastKnight(CHAIN[index]!, place, look);
       pull = 1.9;
     } else if (scene.kind === 'answer') {
       if (age < KINDLE_SECONDS || calm) {
@@ -666,11 +781,11 @@ export class Realm {
     } else if (scene.kind === 'close') {
       const front = wanderer.heading + 0.5;
       place.set(
-        wanderer.x + Math.sin(front) * 9,
-        wanderer.y + 2.6,
-        wanderer.z - Math.cos(front) * 9,
+        wanderer.x + Math.sin(front) * 6,
+        wanderer.y + 1.9,
+        wanderer.z - Math.cos(front) * 6,
       );
-      look.set(wanderer.x, wanderer.y + 2.4, wanderer.z);
+      look.set(wanderer.x, wanderer.y + 1.5, wanderer.z);
     } else {
       if (wanderer.moving && !this.drag) {
         const behind = Math.atan2(
@@ -687,7 +802,7 @@ export class Realm {
       ];
       const y = wanderer.y + 1.5 + Math.sin(this.pitch) * CAMERA_DISTANCE;
       place.set(x, Math.max(y, ground(x, z) + 1.6), z);
-      look.set(wanderer.x, wanderer.y + 3.2, wanderer.z);
+      look.set(wanderer.x, wanderer.y + 1.8, wanderer.z);
       pull = age < 2.5 ? 2.4 : 7;
     }
     this.view.aim(place, look, this.cut ? Infinity : pull, dt);
@@ -736,6 +851,17 @@ export class Realm {
     look.copy(place).add(new THREE.Vector3((dx / far) * 60, Math.tan(climb) * 60, (dz / far) * 60));
   }
 
+  /** From behind the knight's shoulder, who faces a peak too. */
+  private lookPastKnight([px, py, pz]: Point, place: THREE.Vector3, look: THREE.Vector3) {
+    const { wanderer } = this;
+    const { x, y, z } = wanderer;
+    wanderer.heading = Math.atan2(px - x, z - pz);
+    const [sin, cos] = [Math.sin(wanderer.heading), Math.cos(wanderer.heading)];
+    place.set(x - sin * 7 + cos * 2.4, y + 2, z + cos * 7 + sin * 2.4);
+    const climb = Math.atan2(py + BOWL - place.y, Math.hypot(px - x, pz - z) + 7) - 0.22;
+    look.copy(place).add(new THREE.Vector3(sin * 60, Math.tan(climb) * 60, -cos * 60));
+  }
+
   /** How long each peak has been burning, or null while it is dark. */
   private peakAge(index: number, age: number): number | null {
     const { scene } = this;
@@ -773,7 +899,7 @@ export class Realm {
 
   private paint(age: number, dt: number) {
     const { layer } = this.renderer;
-    const { view, wanderer, scene } = this;
+    const { view, scene } = this;
     const calm = this.options.reducedMotion;
     const time = calm ? FROZEN : this.time;
     const lights = this.light.uFires.value;
@@ -789,15 +915,9 @@ export class Realm {
         const here = !only || (only === 'won' ? this.won : scene.kind === 'epilogue');
         if (here) drawPerson(layer, view, who, at, time);
       }
-      if (scene.kind !== 'answer' && scene.kind !== 'dawn' && scene.kind !== 'epilogue') {
-        wanderer.draw(
-          layer,
-          view,
-          scene.kind === 'close' ? wanderer.heading + 2.9 : this.yaw,
-          time,
-        );
-      }
-      lights[1]!.set(wanderer.x, wanderer.y + 2.4, wanderer.z, 0.42 * flicker);
+      const { x, y, z } = this.valley.knight.lamp;
+      lights[1]!.set(x, y, z, 0.42 * flicker);
+      if (scene.kind === 'hero') this.lightPose(flicker);
     }
     if (scene.kind === 'walk' && this.goal) {
       drawBeam(layer, view, SITES[this.goal].at, time, 1);
@@ -812,10 +932,23 @@ export class Realm {
     if (!calm) this.bolts.draw(layer, view, dt);
     this.sparks.update(layer, view, dt);
     this.smoke.update(layer, view, dt);
+    this.dust.update(layer, view, dt);
 
     const title = scene.kind === 'title';
     const strength = title ? 1 : this.leftTitle ? 1 - age * 1.6 : 0;
     this.lettering.draw(layer, calm ? 60 : title ? age : this.time, strength);
+  }
+
+  /** A warm light from the front and a cold one from behind, as if posing for a portrait. */
+  private lightPose(flicker: number) {
+    const { x, y, z } = this.wanderer;
+    const front = POSING.yaw + Math.PI - 0.7;
+    this.light.uFires.value[12]!.set(
+      x + Math.sin(front) * 3.6,
+      y + 3.4,
+      z - Math.cos(front) * 3.6,
+      0.62 * flicker,
+    );
   }
 
   private paintFires(age: number, dt: number, time: number, flicker: number) {

@@ -8,7 +8,14 @@ import {
   drawAtlas,
   measureCoverage,
 } from './glyphs';
-import { MATERIALS, RAMP_STEPS, RAMP_VARIANTS, materialId, rampTexels } from './materials';
+import {
+  FIRST_WORN,
+  MATERIALS,
+  RAMP_STEPS,
+  RAMP_VARIANTS,
+  materialId,
+  rampTexels,
+} from './materials';
 import {
   CELL_FRAGMENT,
   FULLSCREEN_VERTEX,
@@ -106,6 +113,7 @@ export class AsciiRenderer {
       uSpriteInk: { value: null },
       uSpriteData: { value: null },
       uFireId: { value: materialId('fire') / 255 },
+      uWornId: { value: materialId(FIRST_WORN) / 255 },
     });
     this.glowPass = pass(GLOW_FRAGMENT, {
       uInk: { value: null },

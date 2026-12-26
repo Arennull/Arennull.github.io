@@ -1,4 +1,5 @@
 import { createContext, useContext, useEffect, useRef, type ReactNode } from 'react';
+import { defaultHero, type Hero } from '../game/hero';
 import type { Realm, Scene } from '../world/Realm';
 
 interface Stage {
@@ -6,12 +7,15 @@ interface Stage {
   realm: Realm | null;
   reducedMotion: boolean;
   touch: boolean;
+  /** Who the visitor is in the tale. */
+  hero: Hero;
 }
 
 export const StageContext = createContext<Stage>({
   realm: null,
   reducedMotion: false,
   touch: false,
+  hero: defaultHero(''),
 });
 
 export const useStage = () => useContext(StageContext);

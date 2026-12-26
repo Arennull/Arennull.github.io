@@ -1,10 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { CHAPTERS, TITLE_CAPITALS } from '../content/story';
+import { defaultHero, levelOf, type Hero } from './game/hero';
 import { isTrial, type PlaceId, type TrialId } from './game/places';
 import { hopeOf, summitOpen } from './game/progress';
 import { useLowPower, useMediaQuery, useReducedMotion, useSteadyHand } from './hooks';
 import { Boss } from './ui/Boss';
 import { Chronicle } from './ui/Chronicle';
+import { HeroMaker } from './ui/HeroMaker';
 import { Hud } from './ui/Hud';
 import { setMusic } from './ui/sfx';
 import { StageContext, useScene } from './ui/stage';
@@ -23,9 +25,10 @@ import { drawMap } from './world/chart';
 import type { Realm, RealmState } from './world/Realm';
 
 type Screen =
-  | { kind: 'title' | 'prologue' | 'awakening' | 'walk' }
+  | { kind: 'title' | 'hero' | 'prologue' | 'awakening' | 'walk' }
   | { kind: 'place'; id: PlaceId }
-  | { kind: 'found'; id: TrialId }
+  /** `risen` is whether its fire was dark until now. */
+  | { kind: 'found'; id: TrialId; risen: boolean }
   | { kind: 'boss' | 'dawn' | 'epilogue' | 'credits' };
 
 const TRIAL_VIEWS: Record<TrialId, (props: TrialProps) => React.JSX.Element> = {
@@ -124,7 +127,16 @@ export default function App() {
     [realm, progress],
   );
 
+  const hero = useMemo(() => progress.hero ?? defaultHero('?'), [progress.hero]);
+  const level = levelOf(progress);
   const { kind } = screen;
+  const choosing = kind === 'hero';
+  // While choosing, it wears what is being tried on.
+  useEffect(() => {
+    if (!choosing) realm?.dress(hero, level);
+  }, [realm, hero, level, choosing]);
+  const tryOn = useCallback((hero: Hero) => realm?.dress(hero, level), [realm, level]);
+
   useEffect(() => {
     if (kind !== 'boss' && kind !== 'dawn') setMusic(kind === 'credits' ? 'dawn' : 'valley');
   }, [kind]);
@@ -154,7 +166,10 @@ export default function App() {
     setScreen((now) => (now.kind === 'place' && now.id === 'hall' ? { kind: 'walk' } : now));
   }, []);
 
-  const stage = useMemo(() => ({ realm, reducedMotion, touch }), [realm, reducedMotion, touch]);
+  const stage = useMemo(
+    () => ({ realm, reducedMotion, touch, hero }),
+    [realm, reducedMotion, touch, hero],
+  );
 
   return (
     <StageContext.Provider value={stage}>
@@ -165,12 +180,24 @@ export default function App() {
           <TitleScreen
             status={status}
             progress={progress}
-            onPlay={() => go(progress.awake ? 'walk' : 'prologue')}
+            onPlay={() => go(progress.awake && progress.hero ? 'walk' : 'hero')}
             onRestart={() => {
               send({ type: 'reset' });
-              go('prologue');
+              go('hero');
             }}
             onProjects={() => setProjectsOpen(true)}
+          />
+        )}
+        {kind === 'hero' && (
+          <HeroMaker
+            start={progress.hero}
+            again={progress.awake}
+            onDress={tryOn}
+            onDone={(made) => {
+              send({ type: 'dress', hero: made });
+              go(progress.awake ? 'walk' : 'prologue');
+            }}
+            onLeave={() => go(progress.awake && progress.hero ? 'walk' : 'title')}
           />
         )}
         {kind === 'prologue' && <Prologue onDone={() => go('awakening')} />}
@@ -192,6 +219,7 @@ export default function App() {
             onMap={showMap}
             onProjects={() => setProjectsOpen(true)}
             onTitle={() => go('title')}
+            onHero={() => go('hero')}
           />
         )}
         {screen.kind === 'place' &&
@@ -213,14 +241,19 @@ export default function App() {
               onDone={() => {
                 const id = screen.id as TrialId;
                 send({ type: 'light', id });
-                setScreen({ kind: 'found', id });
+                setScreen({ kind: 'found', id, risen: !progress.fires.includes(id) });
               }}
             />
           ) : (
             <HallVisit />
           ))}
         {screen.kind === 'found' && (
-          <Found id={screen.id} onDone={walk} onProjects={() => setProjectsOpen(true)} />
+          <Found
+            id={screen.id}
+            level={screen.risen ? level : null}
+            onDone={walk}
+            onProjects={() => setProjectsOpen(true)}
+          />
         )}
         {kind === 'boss' && (
           <Boss

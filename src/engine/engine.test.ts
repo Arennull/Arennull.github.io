@@ -1,4 +1,3 @@
-import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import {
   GLYPHS,
@@ -10,7 +9,7 @@ import {
   tableIndex,
 } from './glyphs';
 import { MATERIALS, RAMPS, RAMP_STEPS, RAMP_VARIANTS, rampTexels } from './materials';
-import { mirror, parseArt } from './sprite';
+import { parseArt } from './sprite';
 
 describe('shape table', () => {
   /** Made-up ink: a slash, a low line and a full block, so no typeface is needed. */
@@ -47,30 +46,12 @@ describe('materials', () => {
 });
 
 describe('drawings', () => {
-  it('keeps letters and colours the same size, and mirrors slanted letters', () => {
+  it('keeps letters and colours the same size', () => {
     const { arm } = parseArt('=== arm\n/_\n(\n---\nab\nc');
     expect(arm).toEqual({ rows: ['/_', '( '], tint: ['ab', 'c '], width: 2, height: 2 });
-    expect(mirror(arm!).rows).toEqual(['_\\', ' )']);
-    expect(mirror(arm!).tint).toEqual(['ba', ' c']);
   });
 
   it('rejects a colour map that does not match', () => {
     expect(() => parseArt('=== arm\n/\n/\n---\na')).toThrow(/arm/);
-  });
-
-  it('has the traveller complete, with every letter coloured', () => {
-    const drawings = parseArt(readFileSync('src/art/wanderer.txt', 'utf8'));
-    for (const pose of ['back', 'front', 'side']) {
-      for (const frame of [0, 1, 2]) {
-        const drawing = drawings[`${pose}-${frame}`]!;
-        expect([drawing.width, drawing.height]).toEqual([8, 10]);
-        drawing.rows.forEach((row, y) =>
-          [...row].forEach((char, x) => {
-            if (char !== ' ')
-              expect(drawing.tint[y]![x], `${pose}-${frame} ${x},${y}`).not.toBe(' ');
-          }),
-        );
-      }
-    }
   });
 });

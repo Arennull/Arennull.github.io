@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { RANKS } from '../../content/hero';
 import {
   AWAKENING,
   CHAPTERS,
@@ -9,6 +10,7 @@ import {
   PROLOGUE,
   REAL,
 } from '../../content/story';
+import { BURNING_LEVEL } from '../game/hero';
 import { LETTER, type TrialId } from '../game/places';
 import { useI18n } from '../i18n';
 import { CONTACT } from '../i18n/strings';
@@ -58,10 +60,13 @@ export function Village({ told, onDone }: { told: boolean; onDone: () => void })
 /** A fire has been lit: a peak answers, a letter appears and the tale steps aside for a moment. */
 export function Found({
   id,
+  level,
   onProjects,
   onDone,
 }: {
   id: TrialId;
+  /** The one this fire has just given, or null when it was already lit. */
+  level: number | null;
   onProjects: () => void;
   onDone: () => void;
 }) {
@@ -83,6 +88,11 @@ export function Found({
         {LETTER[id]}
       </p>
       <p className="found-letter">{t.found.letter(LETTER[id])}</p>
+      {level !== null && (
+        <p className="level-up">
+          {t.maker.up(level, RANKS[level - 1]![lang])} {level === BURNING_LEVEL && t.maker.burns}
+        </p>
+      )}
       <div className="real">
         <h2>
           {t.found.real} · {CHAPTERS[id].skill[lang]}

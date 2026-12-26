@@ -5,6 +5,7 @@ Web personal publicada en <https://arennull.github.io>: un breve juego de fantas
 ## Qué hay dentro
 
 - **Un valle en 3D convertido en letras en tiempo real**: se camina con teclado, clic o dedo, y el mapa lleva a cualquier sitio desde el principio. Solo la cima pide tres fuegos.
+- **Tu caballero**: antes de empezar se elige nombre, yelmo, arma, armadura, capa, emblema y juramento. Los personajes te llaman por tu nombre, cada almenara sube un nivel y desde el cuarto el arma arde. Se puede cambiar en cualquier momento.
 - **Cinco pruebas**, una por almenara:
   - _Bosque de los Ecos_ (embeddings): se juntan dos palabras y sus vectores reales deciden lo cerca que caen del eco sin nombre.
   - _Archivo bajo la Montaña_ (RAG): elegir las páginas que respaldan una respuesta. Una vez encendido, admite preguntas libres.
@@ -18,7 +19,7 @@ Web personal publicada en <https://arennull.github.io>: un breve juego de fantas
 
 ## Cómo funciona
 
-La escena se dibuja en pequeño con Three.js guardando color, profundidad y material. Después, por cada celda se toman seis muestras y se busca en una tabla precalculada la letra que mejor encaja por su forma. Personajes, fuego y dragón se escriben en la misma rejilla, con profundidad. Todo lo que hay que leer es HTML.
+La escena se dibuja en pequeño con Three.js guardando color, profundidad y material. Después, por cada celda se toman seis muestras y se busca en una tabla precalculada la letra que mejor encaja por su forma. El caballero es un modelo articulado hecho por código, sin archivos ni animaciones externas, que pasa por el mismo proceso. Los demás personajes, el fuego y el dragón se escriben en la misma rejilla, con profundidad. Todo lo que hay que leer es HTML.
 
 ```
 content/                 textos en los tres idiomas: historia, pruebas, runas, fragmentos, proyectos
@@ -28,7 +29,7 @@ src/world/               el valle: terreno, edificios, personajes, dragón, cám
 src/game/                reglas puras con tests: conjuros, balanza, gólems, forja, jefe, progreso
 src/lib/                 búsqueda pura con tests: vectores, BM25, RRF, evaluación
 src/ui/                  portada, diálogos, pruebas, mapa, crónica y sonido
-src/art/                 personajes dibujados en archivos de texto
+src/art/                 los demás personajes, dibujados en archivos de texto
 ```
 
 Los embeddings se calculan una vez, al ejecutar `npm run build:brain`, con el modelo multilingüe `paraphrase-multilingual-MiniLM-L12-v2` (384 dimensiones). Los vectores se cuantizan a 8 bits y se guardan en `src/data/brain.json`, que está en el repositorio: ni la CI ni el navegador descargan el modelo.
