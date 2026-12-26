@@ -1,0 +1,198 @@
+=== back-0
+   _    
+  / \  *
+ /   \ |
+ )_ _( |
+ /   \_|
+/     \|
+|  |  ||
+|  |  ||
+/__|__\|
+  I I  |
+---
+   c   *
+  ccc  *
+ ccccc w
+ ccccc w
+ cccccsw
+cccccccw
+cccccccw
+cccccccw
+cccccccw
+  b b  w
+=== back-1
+   _    
+  / \  *
+ /   \ |
+ )_ _( |
+ /   \_|
+/     \|
+|   | |/
+ \  | |\
+ /__|__|
+  / I  |
+---
+   c   *
+  ccc  *
+ ccccc w
+ ccccc w
+ cccccsw
+cccccccw
+cccccccw
+ ccccccw
+ ccccccw
+  b b  w
+=== back-2
+   _    
+  / \  *
+ /   \ |
+ )_ _( |
+ /   \_|
+/     \|
+| |   ||
+| |  / |
+|__|__\|
+   I \ |
+---
+   c   *
+  ccc  *
+ ccccc w
+ ccccc w
+ cccccsw
+cccccccw
+cccccccw
+cccccc w
+cccccccw
+   b b w
+=== front-0
+    _   
+*  / \  
+| /,-,\ 
+| \'_'/ 
+|_/`v`\ 
+|/  |  \
+||  |  |
+||  |  |
+|/__|__\
+|  I I  
+---
+    c   
+*  ccc  
+w cdddc 
+w csssc 
+wscccccc
+wccccccc
+wccccccc
+wccccccc
+wccccccc
+w  b b  
+=== front-1
+    _   
+*  / \  
+| /,-,\ 
+| \'_'/ 
+|_/`v`\ 
+|/  |  \
+|| |   |
+ \ |  / 
+|/_|___\
+|  I \  
+---
+    c   
+*  ccc  
+w cdddc 
+w csssc 
+wscccccc
+wccccccc
+wccccccc
+wcccccc 
+wccccccc
+w  b b  
+=== front-2
+    _   
+*  / \  
+| /,-,\ 
+| \'_'/ 
+|_/`v`\ 
+|/  |  \
+||   | |
+||   |/ 
+|/___|_\
+|  / I  
+---
+    c   
+*  ccc  
+w cdddc 
+w csssc 
+wscccccc
+wccccccc
+wccccccc
+wccccccc
+wccccccc
+w  b b  
+=== side-0
+   _    
+  / \_ *
+ /  '_)|
+ \  _> |
+ /  \__|
+/   |  |
+|   |  |
+|   |  |
+/___|  |
+  I I  |
+---
+   c   *
+  cccc *
+ cccsssw
+ ccsss w
+ cccsssw
+ccccc  w
+ccccc  w
+ccccc  w
+ccccc  w
+  b b  w
+=== side-1
+   _    
+  / \_ *
+ /  '_)|
+ \  _> |
+ /  \__/
+/    \ |
+ \    \|
+/     ||
+\____/ |
+ / \   |
+---
+   c   *
+  cccc *
+ cccsssw
+ ccsss w
+ cccsssw
+cccccc w
+ ccccccw
+cccccccw
+cccccc w
+ b b   w
+=== side-2
+   _    
+  / \_ *
+ /  '_)|
+ \  _> |
+ /  \_\|
+/   |  |
+|   \  |
+ \   | |
+ /___| |
+  |/   |
+---
+   c   *
+  cccc *
+ cccsssw
+ ccsss w
+ cccsssw
+ccccc  w
+ccccc  w
+ ccccc w
+ ccccc w
+  bb   w

@@ -1,0 +1,195 @@
+/* The interface over the valley: parchment ink on night, one typeface, no boxes in the way. */
+.realm {
+  --ink-gold: #f3cf86;
+  --ink-pale: #efe6d2;
+  --ink-dim: #b9ad95;
+  --veil: rgb(9 10 20 / 0.82);
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+  background: #090a14;
+  color: var(--ink-pale);
+  font-family: 'JetBrains Mono Variable', 'DotGothic16', ui-monospace, monospace;
+  font-size: 16px;
+}
+
+.realm-view,
+.realm-view canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.realm-view canvas {
+  display: block;
+  touch-action: none;
+}
+
+.realm-walk canvas {
+  cursor: crosshair;
+}
+
+.realm-title,
+.realm-play {
+  position: absolute;
+  inset: 0;
+  outline: none;
+}
+
+.realm-play {
+  pointer-events: none;
+}
+
+.realm-play > * {
+  pointer-events: auto;
+}
+
+.realm-title {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  padding: 24px 20px max(6vh, 24px);
+  overflow-y: auto;
+  text-align: center;
+  background: linear-gradient(transparent 40%, rgb(9 10 20 / 0.8) 74%);
+}
+
+.realm-title h1:not(.sr-only) {
+  margin-bottom: auto;
+  padding-top: 16vh;
+  font-size: clamp(2rem, 8vw, 4.5rem);
+  color: var(--ink-gold);
+}
+
+.realm-role {
+  /* Pushes the menu down, but lets short screens scroll up to the start. */
+  margin-top: auto;
+  color: var(--ink-gold);
+  font-weight: 700;
+  letter-spacing: 0.32em;
+  text-indent: 0.32em;
+  text-transform: uppercase;
+}
+
+.realm-story {
+  max-width: 46ch;
+  color: var(--ink-pale);
+  line-height: 1.5;
+}
+
+.realm-menu {
+  display: grid;
+  gap: 2px;
+  margin-top: 10px;
+}
+
+.realm button {
+  min-height: 44px;
+  padding: 8px 18px;
+  border: 0;
+  background: none;
+  color: var(--ink-pale);
+  font: inherit;
+  text-align: center;
+  cursor: pointer;
+}
+
+.realm-menu button::before,
+.realm-menu button::after {
+  color: var(--ink-gold);
+  opacity: 0;
+}
+
+.realm-menu button::before {
+  content: '--=[ ';
+  content: '--=[ ' / '';
+}
+
+.realm-menu button::after {
+  content: ' ]=--';
+  content: ' ]=--' / '';
+}
+
+.realm-menu button:is(:hover, :focus-visible) {
+  color: var(--ink-gold);
+}
+
+.realm-menu button:is(:hover, :focus-visible)::before,
+.realm-menu button:is(:hover, :focus-visible)::after {
+  opacity: 1;
+}
+
+.realm button:focus-visible {
+  outline: 2px solid var(--ink-gold);
+  outline-offset: 2px;
+}
+
+.realm .realm-back {
+  position: absolute;
+  top: 16px;
+  left: 16px;
+  background: var(--veil);
+}
+
+.realm-line {
+  position: absolute;
+  bottom: max(24px, env(safe-area-inset-bottom));
+  left: 50%;
+  display: grid;
+  justify-items: center;
+  gap: 8px;
+  width: min(640px, calc(100% - 32px));
+  padding: 16px 20px;
+  transform: translateX(-50%);
+  background: var(--veil);
+  text-align: center;
+  line-height: 1.5;
+}
+
+.realm-line button {
+  background: var(--ink-gold);
+  color: #14121c;
+  font-weight: 700;
+}
+
+.realm-line button:hover {
+  background: #ffe2a6;
+}
+
+.realm-line small {
+  color: var(--ink-dim);
+}
+
+/* A phone on its side: the menu goes in a row, so it does not climb over the name. */
+@media (max-height: 520px) {
+  .realm-title {
+    padding-bottom: 12px;
+  }
+
+  .realm-story {
+    max-width: none;
+  }
+
+  .realm-menu {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    margin-top: 0;
+  }
+
+  .realm-menu button::before,
+  .realm-menu button::after {
+    content: none;
+  }
+
+  .realm-title h1:not(.sr-only) {
+    padding-top: 0;
+  }
+}
+
+/* The CV dialog is still the old one; until it is redone it at least shares the typeface. */
+.cv {
+  font-family: 'JetBrains Mono Variable', 'DotGothic16', ui-monospace, monospace;
+}
