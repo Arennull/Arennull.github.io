@@ -3,6 +3,7 @@ import { STRUCTURES, woodland } from '../world/level';
 import { LINES, type Heightfield } from '../world/heightfield';
 import { layered, roadDistance, RUINS, smoothstep, VILLAGE } from '../world/terrain';
 import { ink } from './air';
+import { pixels } from './pixels';
 
 /**
  * The tint of the meadow at a place. The ground and the foot of every blade of grass use
@@ -59,10 +60,7 @@ export async function loadGround(url: string): Promise<{ maps: GroundMaps; means
 }
 
 function average(bitmap: ImageBitmap): THREE.Color {
-  const canvas = new OffscreenCanvas(16, 16);
-  const pen = canvas.getContext('2d', { willReadFrequently: true })!;
-  pen.drawImage(bitmap, 0, 0, 16, 16);
-  const { data } = pen.getImageData(0, 0, 16, 16);
+  const data = pixels(bitmap, 16);
   const [sum, one] = [new THREE.Color(0, 0, 0), new THREE.Color()];
   for (let i = 0; i < data.length; i += 4)
     sum.add(one.setRGB(data[i]! / 255, data[i + 1]! / 255, data[i + 2]! / 255, 'srgb'));
@@ -167,7 +165,7 @@ export function makeGround(
         vec4 litter = broken(tLitter, p, 0.4);
         // Beds of stone, folded, with cracks across; the pebbles only show up close.
         float side = abs(vUp.x) > abs(vUp.z) ? vWorld.z : vWorld.x;
-        float fold = (mid.r - 0.5) * 9.0 + side * 0.12;
+        float fold = (mid.r - 0.5) * 4.0 + side * 0.12;
         float beds = texture2D(uNoise, vec2(side * 0.006, (vWorld.y + fold) * 0.045)).r;
         float thin = texture2D(uNoise, vec2(side * 0.021 + 0.4, (vWorld.y + fold) * 0.17)).g;
         float crack = texture2D(uNoise, vec2(side * 0.09, vWorld.y * 0.016 + 0.2)).b;

@@ -14,6 +14,8 @@ export class Soundscape {
   private hammerIn = 1;
   private bellIn = 40;
   private quiet = 0;
+  private beatIn = 0;
+  private beat = 0;
 
   constructor(private readonly audio: Audio) {}
 
@@ -73,11 +75,25 @@ export class Soundscape {
       if (game.story.stone === 'placed') void audio.music('victory');
       return;
     }
-    if (game.duel) void audio.music(null);
-    else if (game.zone === 'workshop') void audio.music('inn');
+    if (game.duel) {
+      void audio.music(null);
+      this.drums(game.duel.foe, dt);
+    } else if (game.zone === 'workshop') void audio.music('inn');
     else if (game.zone === 'ruins') void audio.music(null);
     else if (this.quiet % 210 < 125) void audio.music('explore');
     else void audio.music(null);
+  }
+
+  /** The fight has only drums, which hurry while he raises his sword. */
+  private drums({ mood, health }: { mood: string; health: number }, dt: number) {
+    this.beatIn -= dt;
+    if (this.beatIn > 0 || mood === 'fallen' || mood === 'rising') return;
+    const hurry = mood === 'windup' ? 0.5 : 1;
+    this.beatIn += (0.46 - 0.1 * (1 - health / 100)) * hurry;
+    const strong = this.beat % 4 === 0;
+    if (strong || this.beat % 8 === 3 || this.beat % 8 === 6 || hurry < 1)
+      this.audio.drum(strong ? 46 : 62, strong ? 0.8 : 0.42);
+    this.beat++;
   }
 
   cue(cue: Cue, game: Session) {

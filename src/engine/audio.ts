@@ -38,6 +38,8 @@ export class Audio {
   private readonly outside: BiquadFilterNode | null = null;
   private readonly hall: GainNode | null = null;
   private readonly buffers = new Map<string, Promise<AudioBuffer | null>>();
+  /** The music, still packed: unpacked it would take two hundred megabytes. */
+  private readonly packed = new Map<string, Promise<ArrayBuffer>>();
   private readonly beds = new Map<string, Bed>();
   private readonly voices = new Set<AudioBufferSourceNode>();
   private readonly last = new Map<string, number>();
@@ -66,7 +68,10 @@ export class Audio {
       gain.connect(to);
       return gain;
     };
-    const master = bus(limiter);
+    // Measured in play, everything together came out eight decibels too quiet.
+    const loud = new GainNode(ctx, { gain: 2.5 });
+    loud.connect(limiter);
+    const master = bus(loud);
     this.outside = new BiquadFilterNode(ctx, { type: 'lowpass', frequency: 20000, Q: 0.3 });
     this.outside.connect(master);
     this.buses = {
@@ -97,13 +102,25 @@ export class Audio {
     } catch {
       return;
     }
-    const { steps, shots, beds } = this.list;
+    const { steps, shots, beds, music } = this.list;
     await Promise.all(
       [...Object.values(steps), ...Object.values(shots)]
         .flat()
         .concat(Object.values(beds).map((bed) => bed.file))
         .map((file) => this.buffer(file)),
     );
+    for (const { file } of Object.values(music)) this.pack(file).catch(() => {});
+  }
+
+  private pack(file: string): Promise<ArrayBuffer> {
+    let found = this.packed.get(file);
+    if (!found) {
+      found = fetch(this.base + file).then((answer) => answer.arrayBuffer());
+      // What failed may be asked for again.
+      found.catch(() => this.packed.delete(file));
+      this.packed.set(file, found);
+    }
+    return found;
   }
 
   private buffer(file: string): Promise<AudioBuffer | null> {
@@ -283,8 +300,14 @@ export class Audio {
     this.wanted = name;
     const { ctx, buses } = this;
     const loop = name === null ? undefined : this.list?.music[name];
-    const buffer = loop ? await this.buffer(loop.file) : null;
-    if (!ctx || !buses || this.wanted !== name) return;
+    if (!ctx || !buses) return;
+    // The copy is because unpacking eats what it is given.
+    const buffer = loop
+      ? await this.pack(loop.file)
+          .then((bytes) => ctx.decodeAudioData(bytes.slice(0)))
+          .catch(() => null)
+      : null;
+    if (this.wanted !== name) return;
     const t = ctx.currentTime;
     if (this.playing) {
       const { gain, source } = this.playing;
@@ -322,6 +345,22 @@ export class Audio {
       wave.start(t);
       wave.stop(t + seconds * 1.5);
     }
+  }
+
+  /** A blow on a big skin drum. */
+  drum(pitch: number, gain: number, delay = 0) {
+    const { ctx, buses } = this;
+    if (!ctx || !buses || ctx.state !== 'running') return;
+    const t = ctx.currentTime + delay;
+    const out = new GainNode(ctx, { gain: 0 });
+    out.gain.setValueAtTime(gain, t);
+    out.gain.exponentialRampToValueAtTime(0.001, t + 0.7);
+    const skin = new OscillatorNode(ctx, { frequency: pitch * 2.2 });
+    skin.frequency.setValueAtTime(pitch * 2.2, t);
+    skin.frequency.exponentialRampToValueAtTime(pitch, t + 0.09);
+    skin.connect(out).connect(buses.music);
+    skin.start(t);
+    skin.stop(t + 0.75);
   }
 
   dispose() {
