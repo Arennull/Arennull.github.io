@@ -265,10 +265,25 @@ class Theatre implements Stage {
     plants.update(this.camera.position);
     grass.update(this.camera.position, 4000);
     report(0.93);
-    await this.renderer.compileAsync(scene, this.camera);
-    // The first picture of each thing is the slow one: better now than while walking.
+    await this.post.warm();
+    this.rehearse();
     this.draw({ game: null, boom: null, between: 0, dt: 0, time: 0, calm: false, shake: false });
     report(1);
+  }
+
+  /** The first picture of each thing is the slow one: better now than while walking. */
+  private rehearse() {
+    const hidden: THREE.Object3D[] = [];
+    const culled: THREE.Object3D[] = [];
+    this.scene.traverse((it) => {
+      if (!it.visible) hidden.push(it);
+      if (it.frustumCulled) culled.push(it);
+      it.visible = true;
+      it.frustumCulled = false;
+    });
+    this.post.render();
+    for (const it of hidden) it.visible = false;
+    for (const it of culled) it.frustumCulled = true;
   }
 
   draw(picture: Picture) {
@@ -280,6 +295,7 @@ class Theatre implements Stage {
       this.seen = game;
       world.cloak.reset();
       this.late.forget();
+      this.director.forget(game);
     }
     const now = game ? this.late.look(game, picture) : null;
     this.people(world, game, now, time, dt, calm);
@@ -370,7 +386,7 @@ class Theatre implements Stage {
     fire.power.value = burning;
     fire.mesh.visible = burning > 0.01;
     // It crosses the valley from the hill to the village, and then goes on turning slowly.
-    const swept = Math.max(0, Math.min(lit, 1e5) - 4.6);
+    const swept = Number.isFinite(lit) ? Math.max(0, lit - 4.6) : time;
     const yaw = swept < 8 ? 1.9 + swept * 0.2 : 3.5 + (swept - 8) * 0.1;
     beam.update(burning * (lit > 60 ? 0.6 : 1), yaw);
     dawn.value = Math.min(1, THREE.MathUtils.smoothstep(lit, 4, 14));
@@ -403,6 +419,7 @@ class Theatre implements Stage {
       game,
       this.camera.position,
       { me, edric, foe: guardian.marks },
+      time,
       dt,
       this.look.sparks,
     );

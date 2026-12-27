@@ -48,6 +48,20 @@ describe('going on foot', () => {
     expect(corner.solid(me.x, 1, me.z, 0)).toBe(false);
   });
 
+  it('cannot be squeezed into a gap it would not come out of', () => {
+    // Three stones round a hole: each way in is narrower than a body.
+    const stones = [0, 1, 2].map((i) => {
+      const a = (i * Math.PI * 2) / 3;
+      return { x: Math.cos(a) * 1.6, z: Math.sin(a) * 1.6, r: 1.1, top: 3 };
+    });
+    for (let a = 0; a < Math.PI * 2; a += 0.05)
+      for (const pace of [PACE.walk, PACE.sprint]) {
+        const me = at(Math.sin(a) * 6, -Math.cos(a) * 6);
+        go(me, -Math.sin(a) * pace, Math.cos(a) * pace, 5, flat(new Obstacles(stones, [])));
+        expect(Math.hypot(me.x, me.z)).toBeGreaterThan(1);
+      }
+  });
+
   it('steps over what is low', () => {
     const kerb = new Obstacles([], [{ x: 0, z: -3, w: 9, d: 1, turn: 0, top: 0.2 }]);
     const me = at();

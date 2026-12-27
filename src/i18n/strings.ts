@@ -94,6 +94,7 @@ export interface Strings {
     music: string;
     engine: string;
     fonts: string;
+    licences: string;
     back: string;
   };
   end: {
@@ -261,6 +262,7 @@ const en: Strings = {
     engine: 'Engine',
     fonts:
       'Typefaces: Alegreya, Juan Pablo del Peral · Grenze Gotisch, Renata Polastri and Omnibus-Type (OFL)',
+    licences: 'All licences',
     back: 'Back',
   },
   end: {
@@ -433,6 +435,7 @@ const es: Strings = {
     engine: 'Motor',
     fonts:
       'Tipografías: Alegreya, Juan Pablo del Peral · Grenze Gotisch, Renata Polastri y Omnibus-Type (OFL)',
+    licences: 'Todas las licencias',
     back: 'Volver',
   },
   end: {

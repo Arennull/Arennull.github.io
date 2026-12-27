@@ -18,6 +18,11 @@ export function Credits({ onBack }: { onBack: () => void }) {
           {credits.engine}: {ENGINE} · React (MIT)
         </p>
         <p>{credits.fonts}</p>
+        <p>
+          <a href={`${import.meta.env.BASE_URL}licenses.txt`} target="_blank" rel="noreferrer">
+            {credits.licences}
+          </a>
+        </p>
       </div>
       <MenuButton autoFocus sound="ui_back" onClick={onBack}>
         {credits.back}

@@ -35,6 +35,23 @@ export class Player {
     return this.page.evaluate(() => window.__game!.probe());
   }
 
+  /** How many different colours there are on screen: a black picture has one. */
+  async shades(): Promise<number> {
+    const png = (await this.page.screenshot()).toString('base64');
+    return this.page.evaluate(async (data) => {
+      const picture = await createImageBitmap(await (await fetch(data)).blob());
+      const canvas = document.createElement('canvas');
+      [canvas.width, canvas.height] = [64, 36];
+      const pen = canvas.getContext('2d')!;
+      pen.drawImage(picture, 0, 0, 64, 36);
+      const { data: bytes } = pen.getImageData(0, 0, 64, 36);
+      const seen = new Set<number>();
+      for (let i = 0; i < bytes.length; i += 4)
+        seen.add(((bytes[i]! >> 3) << 10) | ((bytes[i + 1]! >> 3) << 5) | (bytes[i + 2]! >> 3));
+      return seen.size;
+    }, `data:image/png;base64,${png}`);
+  }
+
   /** Straight there, for what is not about the way. */
   put(x: number, z: number, yaw = 0): Promise<void> {
     return this.page.evaluate(

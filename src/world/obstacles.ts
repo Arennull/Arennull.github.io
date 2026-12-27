@@ -96,6 +96,18 @@ export class Obstacles {
     return { x, z };
   }
 
+  /** Does someone of radius `r` with their feet at `feet` fit here? */
+  free(x: number, z: number, r: number, feet: number): boolean {
+    return !this.near(x, z).some(({ kind, at }) => {
+      if (at.top < feet + 0.35) return false;
+      if (kind === 'circle') return Math.hypot(x - at.x, z - at.z) < at.r + r;
+      const { u, v } = inBox(at, x, z);
+      return (
+        Math.hypot(Math.max(0, Math.abs(u) - at.w / 2), Math.max(0, Math.abs(v) - at.d / 2)) < r
+      );
+    });
+  }
+
   /** Is this point of the air inside something wide? Thin trunks do not count. */
   solid(x: number, y: number, z: number, margin: number): boolean {
     return this.near(x, z).some(({ kind, at }) => {

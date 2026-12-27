@@ -60,6 +60,7 @@ export class Beam {
   readonly group = new THREE.Group();
   readonly light = new THREE.SpotLight('#ffcf8d', 0, 260, 0.2, 0.75, 0.75);
   private readonly power = { value: 0 };
+  private readonly air: THREE.Mesh;
 
   constructor(at: THREE.Vector3) {
     const length = 210;
@@ -101,11 +102,11 @@ export class Beam {
           gl_FragColor = vec4(${ink('#ffcd86', 1.5)}, clamp(lit * 0.3, 0.0, 1.0) * uPower);
         }`,
     });
-    const mesh = new THREE.Mesh(cone, material);
-    mesh.frustumCulled = false;
-    mesh.renderOrder = 7;
+    this.air = new THREE.Mesh(cone, material);
+    this.air.frustumCulled = false;
+    this.air.renderOrder = 7;
     this.group.position.copy(at);
-    this.group.add(mesh, this.light, this.light.target);
+    this.group.add(this.air, this.light, this.light.target);
     // What is seen in the air goes almost level; what it lights is the ground.
     this.light.target.position.set(0, -17, 100);
   }
@@ -113,9 +114,10 @@ export class Beam {
   /** `yaw` as in the game: 0 is north and grows to the east. */
   update(power: number, yaw: number) {
     this.power.value = power;
-    this.group.visible = power > 0.001;
+    // Only the air is hidden: a light that appears makes every material be built again.
+    this.air.visible = power > 0.001;
     this.light.intensity = power * 1500;
     this.group.rotation.set(0, Math.PI - yaw, 0);
-    this.group.children[0]!.rotation.x = 0.03;
+    this.air.rotation.x = 0.03;
   }
 }

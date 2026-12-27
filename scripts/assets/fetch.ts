@@ -13,6 +13,7 @@ import {
   mkdirSync,
   readFileSync,
   renameSync,
+  rmSync,
   writeFileSync,
 } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -48,6 +49,10 @@ async function fetchOne(source: Source) {
     const answer = await fetch(source.url, { headers: { 'user-agent': 'asset-fetch/1.0' } });
     if (!answer.ok || !answer.body) throw new Error(`${answer.status} en ${source.url}`);
     await pipeline(Readable.fromWeb(answer.body as never), createWriteStream(`${target}.part`));
+    if (source.sha256 && source.sha256 !== hash(`${target}.part`)) {
+      rmSync(`${target}.part`);
+      throw new Error(`lo descargado de ${source.url} no es lo esperado`);
+    }
     renameSync(`${target}.part`, target);
   }
   const found = hash(target);

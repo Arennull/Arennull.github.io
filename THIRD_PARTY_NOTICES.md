@@ -69,6 +69,7 @@ Puente, ruinas, baliza, taller, piedras grabadas y centinela (`scripts/assets/bl
 | --------------------------------------------------------------------- | ------- | -------- |
 | [@fontsource/alegreya](licenses/_fontsource_alegreya.txt)             | 6.0.0   | OFL-1.1  |
 | [@fontsource/grenze-gotisch](licenses/_fontsource_grenze-gotisch.txt) | 6.0.0   | OFL-1.1  |
+| [meshoptimizer](licenses/meshoptimizer.txt)                           | 1.1.1   | MIT      |
 | [react](licenses/react.txt)                                           | 18.3.1  | MIT      |
 | [react-dom](licenses/react-dom.txt)                                   | 18.3.1  | MIT      |
 | [scheduler](licenses/scheduler.txt)                                   | 0.23.2  | MIT      |

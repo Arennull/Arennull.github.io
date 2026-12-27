@@ -192,6 +192,15 @@ export class Post {
     this.quad.render(this.renderer);
   }
 
+  /** Prepares every material for the canvas it will really be drawn on. */
+  warm(): Promise<unknown> {
+    const { renderer } = this;
+    renderer.setRenderTarget(this.full);
+    const ready = renderer.compileAsync(this.scene, this.camera);
+    renderer.setRenderTarget(null);
+    return ready;
+  }
+
   render() {
     const { renderer, camera, halves, blur, shade, look } = this;
     renderer.setRenderTarget(this.full);

@@ -44,7 +44,7 @@ test('los menús se recorren con flechas y los ajustes se conservan', async ({ p
   for (const quality of ['Ligera', 'Normal', 'Alta', 'Automática']) {
     await page.getByRole('radio', { name: quality }).click();
     await page.waitForTimeout(250);
-    expect((await p.look()).stats.calls).toBeGreaterThan(50);
+    expect(await p.shades()).toBeGreaterThan(40);
   }
   expect(p.problems).toEqual([]);
   expect(p.outside).toEqual([]);
@@ -64,7 +64,7 @@ test('sin WebGL lo dice y no se queda cargando', async ({ page }) => {
     HTMLCanvasElement.prototype.getContext = () => null;
   });
   await page.goto('/es/');
-  await expect(page.getByRole('alert')).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByRole('alert')).toContainText('WebGL', { timeout: 20_000 });
 });
 
 test('si faltan archivos se puede reintentar', async ({ page }) => {
@@ -88,8 +88,10 @@ test('en una pantalla estrecha y con movimiento reducido', async ({ page }) => {
   for (const path of ['menu', 'journal']) {
     await page.keyboard.press(path === 'menu' ? 'Escape' : 'j');
     await expect(page.getByRole('dialog')).toBeVisible();
-    const wide = await page.evaluate(() => document.documentElement.scrollWidth);
-    expect(wide).toBeLessThanOrEqual(390);
+    const over = await page
+      .getByRole('dialog')
+      .evaluate((sheet) => sheet.scrollWidth - sheet.clientWidth);
+    expect(over).toBeLessThanOrEqual(0);
     await page.keyboard.press('Escape');
     await expect(page.getByRole('dialog')).toBeHidden();
   }

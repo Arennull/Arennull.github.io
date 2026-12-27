@@ -24,9 +24,10 @@ export default defineConfig({
     actionTimeout: 10_000,
   },
   webServer: {
-    command: 'npx vite preview --port 4319 --strictPort',
+    // Always what the code says now, unless someone asks for what is already being served.
+    command: 'npm run build && npx vite preview --port 4319 --strictPort',
     port: 4319,
-    reuseExistingServer: true,
+    reuseExistingServer: Boolean(process.env.E2E_REUSE),
   },
   projects: [
     {

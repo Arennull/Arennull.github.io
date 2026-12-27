@@ -49,11 +49,12 @@ export class Magic {
     game: Session | null,
     eye: THREE.Vector3,
     hands: { me: THREE.Vector3; edric: THREE.Vector3; foe: THREE.Vector3[] },
+    time: number,
     dt: number,
     amount: number,
   ) {
     const before = this.time;
-    this.time += dt;
+    this.time = time;
     if (dt > 0) {
       this.air(eye, dt * amount);
       if (game) this.follow(game, hands, dt, amount);

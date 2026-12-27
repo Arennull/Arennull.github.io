@@ -106,11 +106,20 @@ export class Director {
   private fight = 0;
   private mood = '';
   private health = 100;
+  /** How far to the side of the traveller it is now. */
+  private shoulder = 0;
 
   constructor(
     private readonly camera: THREE.PerspectiveCamera,
     private readonly valley: Valley,
   ) {}
+
+  /** Another game: what happened in the last one is not felt in this one. */
+  forget(game: Session | null) {
+    this.mood = game?.duel?.foe.mood ?? '';
+    this.health = game?.story.health ?? 100;
+    this.jolt = this.fight = 0;
+  }
 
   /** Slowly, over the road, with the village below and the ruins behind. */
   title(time: number, still: boolean) {
@@ -144,14 +153,16 @@ export class Director {
     const fighting = game.duel && game.duel.foe.mood !== 'fallen' ? 1 : 0;
     this.fight += (fighting - this.fight) * (1 - Math.exp(-2.4 * dt));
     const side = Math.min(0.42 + this.fight * 0.75, now.boom.length * (0.1 + this.fight * 0.2));
-    const [sx, sz] = [Math.cos(boom.yaw) * side, Math.sin(boom.yaw) * side];
-
-    if (!this.valley.obstacles.solid(at.x + sx, at.y, at.z + sz, 0.2)) {
-      this.from.x += sx;
-      this.from.z += sz;
-      this.to.x += sx;
-      this.to.z += sz;
-    }
+    const [rx, rz] = [Math.cos(boom.yaw), Math.sin(boom.yaw)];
+    const walled = this.valley.obstacles.solid(at.x + rx * side, at.y, at.z + rz * side, 0.2);
+    // Away from a wall at once, and back over the shoulder without hurry.
+    this.shoulder +=
+      ((walled ? 0 : side) - this.shoulder) * (1 - Math.exp(-(walled ? 16 : 3) * dt));
+    const [sx, sz] = [rx * this.shoulder, rz * this.shoulder];
+    this.from.x += sx;
+    this.from.z += sz;
+    this.to.x += sx;
+    this.to.z += sz;
 
     if (this.fight > 0.01) {
       // Both fit: it looks between them, and he seems as tall as he is.
@@ -169,12 +180,13 @@ export class Director {
       const t = this.share * this.share * (3 - 2 * this.share);
       this.from.lerp(this.shot.from, t);
       this.to.lerp(this.shot.to, t);
-      const floor = this.valley.field.around(this.from.x, this.from.z) + 0.3;
-      this.from.y = Math.max(this.from.y, floor);
     } else {
       this.shot = null;
       this.shotId = '';
     }
+
+    const floor = this.valley.field.around(this.from.x, this.from.z) + 0.3;
+    this.from.y = Math.max(this.from.y, floor);
 
     this.feel(game);
     this.jolt *= Math.exp(-7 * dt);

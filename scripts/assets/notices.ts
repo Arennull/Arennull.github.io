@@ -52,20 +52,23 @@ const folder = (name: string) => {
 const read = <T>(path: string) => JSON.parse(readFileSync(path, 'utf8')) as T;
 
 const sources = read<Source[]>('scripts/assets/sources.json');
-for (const { id, license, sha256 } of sources) {
+for (const { id, type, license, sha256 } of sources) {
   if (!ALLOWED_ASSETS.includes(license))
     throw new Error(`${id}: licencia no admitida (${license})`);
+  if (!(type in KINDS)) throw new Error(`${id}: tipo desconocido (${type})`);
   if (!/^[0-9a-f]{64}$/.test(sha256)) throw new Error(`${id}: falta su huella`);
 }
 
 const game = read<{ dependencies: Record<string, string> }>('package.json');
-// React brings its scheduler along.
-const packages = [...Object.keys(game.dependencies), 'scheduler'].sort().map((name) => {
-  const info = read<Package>(`${folder(name)}/package.json`);
-  if (!ALLOWED_CODE.includes(info.license))
-    throw new Error(`${name}: licencia no admitida (${info.license})`);
-  return info;
-});
+// React brings its scheduler along, and Three.js a copy of the decoder of the models.
+const packages = [...Object.keys(game.dependencies), 'scheduler', 'meshoptimizer']
+  .sort()
+  .map((name) => {
+    const info = read<Package>(`${folder(name)}/package.json`);
+    if (!ALLOWED_CODE.includes(info.license))
+      throw new Error(`${name}: licencia no admitida (${info.license})`);
+    return info;
+  });
 
 let page = `# Recursos y programas de terceros
 
@@ -103,6 +106,12 @@ for (const { name } of packages) {
     readFileSync(path, 'utf8').replaceAll('\r\n', '\n'),
   );
 }
+
+// The same, in one plain page, goes with the game wherever it is published.
+files.set(
+  'public/licenses.txt',
+  [...files].map(([path, text]) => `${path}\n${'='.repeat(path.length)}\n\n${text}`).join('\n\n'),
+);
 
 mkdirSync('licenses', { recursive: true });
 let stale = 0;

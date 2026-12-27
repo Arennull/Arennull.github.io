@@ -10,7 +10,7 @@
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
-    "lint": "eslint .",
+    "lint": "eslint . && node scripts/assets/notices.ts --check",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "format": "prettier --write .",

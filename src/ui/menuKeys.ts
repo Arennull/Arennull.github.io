@@ -3,7 +3,7 @@ import { gamepad } from '../engine/input';
 
 /** Whatever is on top and waits for an answer. */
 const SCREENS = '.title, .trouble, [role="dialog"], .talk, .naming';
-const ITEMS = 'button:not(:disabled), input:not(:disabled)';
+const ITEMS = 'button:not(:disabled), input:not(:disabled), a[href]';
 
 const topScreen = () => [...document.querySelectorAll<HTMLElement>(SCREENS)].at(-1) ?? null;
 
