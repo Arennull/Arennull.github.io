@@ -157,6 +157,8 @@ test('con mando, lo que abre una conversación no la contesta', async ({ page })
     await page.waitForTimeout(120);
   };
   await p.open();
+  // What is pressed as a screen comes up is not an answer to it, and here it could be.
+  await page.waitForTimeout(300);
   await push(0);
   await expect(page.locator('.title')).toBeHidden();
   await p.put(4, 27.4, 0.4);
