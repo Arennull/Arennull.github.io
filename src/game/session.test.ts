@@ -176,14 +176,17 @@ describe('the whole chapter, played', () => {
     p.use('sentinel');
     while (p.game.encounterChoices().length === 0) p.game.next();
     p.game.decide('force');
-    expect(p.game.storable).toBe(false);
+    p.wait(1);
+    p.game.story = { ...p.game.story, health: 20 };
+    // Leaving half way is as if it had not begun.
+    expect(p.game.record().story).toMatchObject({ health: 100, sentinel: 'asleep' });
     for (let i = 0; i < 60 * 90 && !p.cues.some((c) => c.type === 'woke'); i++) p.tick();
     expect(p.cues.some((c) => c.type === 'woke')).toBe(true);
     p.wait(2);
     p.listen();
     expect(p.game.story).toMatchObject({ health: 100, sentinel: 'asleep', rubbings: ['bridge'] });
     expect(Math.hypot(p.game.me.x - RUINS[0], p.game.me.z - RUINS[1])).toBeGreaterThan(14);
-    expect(p.game.storable).toBe(true);
+    expect(p.game.record().story).toBe(p.game.story);
   });
 
   it('a wrong name is forgiven once', () => {

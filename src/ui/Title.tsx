@@ -33,7 +33,13 @@ export function Title() {
         <p>{t.title.tagline}</p>
       </header>
       {screen === 'sure' ? (
-        <nav aria-label={t.title.sure}>
+        <nav
+          key="sure"
+          aria-label={t.title.sure}
+          onKeyDown={(e) => {
+            if (e.key === 'Escape') back();
+          }}
+        >
           <p className="ask">{t.title.sure}</p>
           <p className="note">{t.title.sureText}</p>
           <MenuButton autoFocus sound="ui_back" onClick={back}>
@@ -42,7 +48,7 @@ export function Title() {
           <MenuButton onClick={() => game.newGame()}>{t.title.yes}</MenuButton>
         </nav>
       ) : (
-        <nav aria-label="Arennull">
+        <nav key="menu" aria-label="Arennull">
           {saved === 'ok' && (
             <MenuButton autoFocus={start} onClick={() => game.continue()}>
               {t.title.continue}

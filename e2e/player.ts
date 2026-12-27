@@ -35,6 +35,16 @@ export class Player {
     return this.page.evaluate(() => window.__game!.probe());
   }
 
+  /** Straight there, for what is not about the way. */
+  put(x: number, z: number, yaw = 0): Promise<void> {
+    return this.page.evaluate(
+      (at) => {
+        Object.assign(window.__game!['session']!.me, at);
+      },
+      { x, z, yaw },
+    );
+  }
+
   private async hold(keys: readonly string[]) {
     for (const key of this.held)
       if (!keys.includes(key)) {

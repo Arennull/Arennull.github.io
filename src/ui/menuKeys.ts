@@ -56,11 +56,15 @@ export function useMenuKeys() {
 
     let frame = 0;
     const held = new Set<string>();
+    let before: HTMLElement | null = null;
     const poll = () => {
       const pad = gamepad();
       frame = pad ? requestAnimationFrame(poll) : 0;
       if (!pad) return;
       const screen = topScreen();
+      // The press that brought a screen up is not an answer to it.
+      const arrived = screen !== before;
+      before = screen;
       const pressed = (button: number) => pad.buttons[button]?.pressed ?? false;
       const now: Record<keyof typeof PAD, boolean> = {
         accept: pressed(PAD.accept),
@@ -74,11 +78,14 @@ export function useMenuKeys() {
         const fresh = down && !held.has(name);
         if (down) held.add(name);
         else held.delete(name);
-        if (!fresh || !screen) continue;
+        if (!fresh || !screen || arrived) continue;
         if (name === 'up' || name === 'down') move(screen, name === 'down' ? 1 : -1);
         else if (name === 'left' || name === 'right') adjust(name === 'right' ? 1 : -1);
-        else if (name === 'accept') (document.activeElement as HTMLElement | null)?.click();
-        else {
+        else if (name === 'accept') {
+          if (screen.contains(document.activeElement))
+            (document.activeElement as HTMLElement).click();
+          else move(screen, 1);
+        } else {
           const escape = { key: 'Escape', code: 'Escape', bubbles: true, cancelable: true };
           (document.activeElement ?? screen).dispatchEvent(new KeyboardEvent('keydown', escape));
         }

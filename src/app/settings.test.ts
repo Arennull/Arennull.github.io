@@ -30,8 +30,8 @@ describe('settings', () => {
   });
 
   it('the keys to get out and the arrows cannot be taken', () => {
-    expect(rebind(DEFAULT_KEYS, 'eat', 'Escape')).toBe(DEFAULT_KEYS);
-    expect(rebind(DEFAULT_KEYS, 'eat', 'ArrowUp')).toBe(DEFAULT_KEYS);
+    for (const code of ['Escape', 'KeyP', 'ControlLeft', 'AltRight', 'MetaLeft', 'ArrowUp'])
+      expect(rebind(DEFAULT_KEYS, 'eat', code)).toBe(DEFAULT_KEYS);
     expect(actionOf(rebind(DEFAULT_KEYS, 'forward', 'KeyI'), 'ArrowUp')).toBe('forward');
   });
 });

@@ -41,7 +41,8 @@ export function Talk() {
         picked.act();
       } else if (
         actionOf(game.settings.keys, e.code) === 'interact' &&
-        e.code !== 'Enter' &&
+        // A button that has the light already answers to Enter by itself.
+        !(e.code === 'Enter' && document.activeElement instanceof HTMLButtonElement) &&
         answers.length === 0
       ) {
         e.preventDefault();
@@ -93,6 +94,7 @@ export function Naming() {
   const { t, lang } = useI18n();
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      if (e.repeat) return;
       if (e.code === 'Escape') game.leave();
       const digit = Number(/^Digit([1-3])$/.exec(e.code)?.[1] ?? 0);
       const id = game.look().naming?.order[digit - 1];

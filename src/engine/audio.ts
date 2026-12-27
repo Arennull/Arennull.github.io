@@ -31,6 +31,9 @@ const VOICES = 28;
  * The sound of the game, on the browser's own audio. Nothing sounds before the first
  * press, and everything carries on in silence when there is no audio at all.
  */
+/** Milliseconds before asking again for a piece that did not come. */
+const RETRY = 15_000;
+
 export class Audio {
   private readonly ctx: AudioContext | null;
   private readonly buses: Record<Mix, GainNode> | null = null;
@@ -316,7 +319,13 @@ export class Audio {
       source.stop(t + 5);
       this.playing = null;
     }
-    if (!name || !loop || !buffer) return;
+    if (!name || !loop) return;
+    if (!buffer) {
+      setTimeout(() => {
+        if (this.wanted === name) this.wanted = null;
+      }, RETRY);
+      return;
+    }
     const gain = new GainNode(ctx, { gain: 0 });
     const source = this.looping(buffer, loop);
     source.connect(gain).connect(buses.music);

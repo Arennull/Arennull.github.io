@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { THINGS } from '../src/world/level';
 import { Player } from './player';
 
 const SETTINGS = 'arennull.game.settings.v1';
@@ -128,5 +129,69 @@ test('al perder el foco se para y no queda ninguna tecla pulsada', async ({ page
   const to = (await p.look()).me;
   expect(Math.hypot(to.x - from.x, to.z - from.z)).toBeLessThan(0.05);
   await page.keyboard.up('w');
+  expect(p.problems).toEqual([]);
+});
+
+test('con mando, lo que abre una conversación no la contesta', async ({ page }) => {
+  const p = new Player(page);
+  await page.addInitScript(() => {
+    const down = new Set<number>();
+    const pad = () => ({
+      connected: true,
+      mapping: 'standard',
+      axes: [0, 0, 0, 0],
+      buttons: Array.from({ length: 17 }, (_, i) => ({
+        pressed: down.has(i),
+        value: Number(down.has(i)),
+      })),
+    });
+    Object.assign(navigator, { getGamepads: () => [pad()] });
+    Object.assign(window, { down });
+  });
+  const push = async (button: number, ms = 120) => {
+    await page.evaluate((b) => (window as never as { down: Set<number> }).down.add(b), button);
+    await page.waitForTimeout(ms);
+    await page.evaluate((b) => (window as never as { down: Set<number> }).down.delete(b), button);
+    await page.waitForTimeout(120);
+  };
+  await p.open();
+  await push(0);
+  await expect(page.locator('.title')).toBeHidden();
+  await p.put(4, 27.4, 0.4);
+  await page.waitForTimeout(300);
+  await push(0, 500);
+  const first = await page.locator('.talk p').getAttribute('aria-label');
+  expect(first).toContain('Despacio, forastero');
+  await push(0);
+  await expect(page.locator('.talk p')).not.toHaveAttribute('aria-label', first!);
+  await push(1);
+  await expect(page.locator('.talk')).toBeHidden();
+  await push(9);
+  await expect(page.locator('.pause')).toBeVisible();
+  await push(1);
+  await expect(page.locator('.pause')).toBeHidden();
+  expect(p.problems).toEqual([]);
+});
+
+test('guardar y salir conserva lo que se acaba de hacer', async ({ page }) => {
+  const p = new Player(page);
+  await p.open();
+  await page.keyboard.press('Enter');
+  const stone = THINGS.find((thing) => thing.kind === 'rub' && thing.id === 'bridge')!;
+  await p.put(stone.x + 0.9, stone.z + 0.9);
+  await p.use('rub');
+  await page.keyboard.press('Escape');
+  await page.getByRole('button', { name: 'Guardar y salir' }).click();
+  await page.getByRole('button', { name: 'Continuar' }).click();
+  await page.keyboard.press('j');
+  await expect(page.getByText('Primero fue la piedra.')).toBeVisible();
+
+  // The other way out: asked twice before losing a game, and going back with Escape.
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('Escape');
+  await page.getByRole('button', { name: 'Guardar y salir' }).click();
+  await page.getByRole('button', { name: 'Nueva partida' }).press('Enter');
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('button', { name: 'Continuar' })).toBeFocused();
   expect(p.problems).toEqual([]);
 });

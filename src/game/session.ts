@@ -137,7 +137,7 @@ export class Session {
     private readonly on: Footing,
     from: Start = freshStart(),
   ) {
-    this.story = from.story;
+    this.story = this.beforeDuel = from.story;
     this.played = from.played;
     const [x, z] = from.position ? [from.position[0], from.position[2]] : START;
     this.me = { x, y: on.height(x, z), z, yaw: from.yaw, vx: 0, vz: 0 };
@@ -154,10 +154,18 @@ export class Session {
     return cues;
   }
 
-  /** It can only be stored between one thing and the next. */
-  get storable(): boolean {
-    return this.scene.kind === 'walk' && !this.duel && !this.gesture;
+  /** What to keep, at any moment. A fight half way counts as not begun. */
+  record(): Start & { position: Vec3 } {
+    const { me, story, played } = this;
+    const fighting = this.duel && story.sentinel === 'asleep';
+    return {
+      story: fighting ? this.beforeDuel : story,
+      position: [me.x, me.y, me.z],
+      yaw: me.yaw,
+      played,
+    };
   }
+  private beforeDuel: Story;
 
   /** Where the stone lies once he lets go of it. */
   get stone(): { x: number; z: number } {
@@ -355,6 +363,7 @@ export class Session {
   private startDuel() {
     this.missed = 0;
     this.lookAt = null;
+    this.beforeDuel = this.story;
     this.scene = { kind: 'walk' };
     this.duel = newDuel([this.foe.x, this.foe.z], this.foe.yaw, SENTINEL.radius);
   }
@@ -402,6 +411,7 @@ export class Session {
       this.story.health < 100 &&
       (!this.duel || this.duel.me.stance === 'ready')
     ) {
+      this.lookAt = null;
       this.act('eat');
       return;
     }

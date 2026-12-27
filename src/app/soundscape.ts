@@ -71,8 +71,8 @@ export class Soundscape {
   private score(game: Session, dt: number) {
     const { audio } = this;
     this.quiet += dt;
-    if (game.scene.kind === 'ritual' || game.lit < 40) {
-      if (game.story.stone === 'placed') void audio.music('victory');
+    if (game.story.stone === 'placed' && game.lit < 40) {
+      void audio.music('victory');
       return;
     }
     if (game.duel) {

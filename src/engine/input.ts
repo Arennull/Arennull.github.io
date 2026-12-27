@@ -23,7 +23,8 @@ export class Input {
   /** While it is off nothing is heard and nothing is kept. */
   private on = false;
   private readonly held = new Set<string>();
-  private readonly mouse = new Set<number>();
+  /** Bits of the buttons that are down, as the browser gives them. */
+  private mouse = 0;
   private readonly presses = new Map<Press, number>();
   private look: Look = { yaw: 0, pitch: 0, zoom: 0 };
   private drag: { id: number; x: number; y: number } | null = null;
@@ -98,7 +99,7 @@ export class Input {
 
   private forget() {
     this.held.clear();
-    this.mouse.clear();
+    this.mouse = 0;
     this.presses.clear();
     this.drag = null;
     this.look = { yaw: 0, pitch: 0, zoom: 0 };
@@ -129,16 +130,15 @@ export class Input {
     if (!this.on) return;
     this.canvas.focus({ preventScroll: true });
     if (e.pointerType === 'mouse') {
-      if (document.pointerLockElement !== this.canvas) {
-        this.lock();
-      } else if (e.button === 0) this.press('attack');
-      this.mouse.add(e.button);
+      if (document.pointerLockElement !== this.canvas) this.lock();
+      this.clicks(e);
     }
     this.drag = { id: e.pointerId, x: e.clientX, y: e.clientY };
   };
 
   private readonly pointerMove = (e: PointerEvent) => {
     if (!this.on) return;
+    this.clicks(e);
     let dx: number;
     let dy: number;
     if (document.pointerLockElement === this.canvas) [dx, dy] = [e.movementX, e.movementY];
@@ -151,8 +151,16 @@ export class Input {
     this.turn(dx * 0.0024, dy * 0.0021);
   };
 
+  /** While a button is down, the others only show as movement. */
+  private clicks(e: PointerEvent) {
+    if (e.pointerType !== 'mouse') return;
+    const fresh = e.buttons & ~this.mouse;
+    this.mouse = e.buttons;
+    if (fresh & LEFT && document.pointerLockElement === this.canvas) this.press('attack');
+  }
+
   private readonly pointerUp = (e: PointerEvent) => {
-    this.mouse.delete(e.button);
+    this.clicks(e);
     if (this.drag?.id === e.pointerId) this.drag = null;
   };
 
@@ -216,7 +224,8 @@ export class Input {
         (pad?.buttons[10]?.pressed ?? false) ||
         (pad?.buttons[7]?.value ?? 0) > 0.4,
       stroll: false,
-      block: this.holds('block') || this.mouse.has(2) || (pad?.buttons[4]?.pressed ?? false),
+      block:
+        this.holds('block') || (this.mouse & RIGHT) !== 0 || (pad?.buttons[4]?.pressed ?? false),
       attack: fresh('attack'),
       dodge: fresh('dodge'),
       interact: fresh('interact'),
@@ -228,6 +237,8 @@ export class Input {
     this.presses.delete(action);
   }
 }
+
+const [LEFT, RIGHT] = [1, 2];
 
 /** The gamepad in use. Some browsers have none, nor the way to ask. */
 export const gamepad = (): Gamepad | null =>

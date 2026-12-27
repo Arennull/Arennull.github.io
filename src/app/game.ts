@@ -198,7 +198,7 @@ export class Game {
       this.fail('load');
       return;
     }
-    if (this.off.signal.aborted) return;
+    if (this.off.signal.aborted || this.view.phase === 'error') return;
     this.show({ phase: 'title', progress: 1 });
     this.sound.title();
     this.before = performance.now();
@@ -227,7 +227,7 @@ export class Game {
       this.pause();
       this.save(false);
     }
-    this.audio.sleep(document.hidden);
+    this.audio.sleep(document.hidden || this.view.phase === 'error');
   };
 
   newGame() {
@@ -258,13 +258,14 @@ export class Game {
   pause() {
     if (this.view.phase !== 'playing') return;
     this.input.listen(false);
+    // What was already told is not told again when it comes back.
+    this.show({ phase: 'paused', journal: false, notice: null });
     this.save(false);
-    this.show({ phase: 'paused', journal: false });
   }
   resume() {
     if (this.view.phase !== 'paused') return;
     this.show({ phase: 'playing' });
-    this.input.listen(this.walking);
+    this.input.listen(this.attentive);
   }
   toTitle() {
     this.save(false);
@@ -285,12 +286,18 @@ export class Game {
     if (this.view.phase !== 'playing' || (open && (!this.walking || this.session?.duel))) return;
     this.audio.shot('page', { mix: 'interface', gain: 0.6 });
     const me = this.session?.me;
-    this.show({ journal: open, at: me ? { x: me.x, z: me.z, yaw: me.yaw } : null });
+    this.show({ journal: open, notice: null, at: me ? { x: me.x, z: me.z, yaw: me.yaw } : null });
     this.input.listen(!open);
   }
 
   private get walking(): boolean {
     return this.session?.scene.kind === 'walk' && !this.view.journal;
+  }
+
+  /** Whether the keys are for the valley: not while something on screen waits for an answer. */
+  private get attentive(): boolean {
+    const scene = this.session?.scene.kind;
+    return !this.view.journal && (scene === 'walk' || scene === 'ritual' || scene === 'fallen');
   }
 
   // --- What the person answers -------------------------------------------------------------
@@ -389,7 +396,9 @@ export class Game {
 
   private step(session: Session, boom: Boom) {
     const walking = session.scene.kind === 'walk';
-    const intent = walking ? this.input.intent() : IDLE;
+    // It is always asked, because it also listens to the button that pauses.
+    const wish = this.input.intent();
+    const intent = walking ? wish : IDLE;
     const duelBefore = session.duel?.me.stance;
     session.tick(intent, boom.yaw, STEP);
     // Each press is used once. In a fight it waits until the body is free to obey.
@@ -478,7 +487,7 @@ export class Game {
       duel: now && same && now.stamina === same.stamina && now.foe === same.foe ? same : now,
       dark: scene.kind === 'fallen' && scene.time > 1.3,
     });
-    if (this.view.phase === 'playing') this.input.listen(this.walking);
+    if (this.view.phase === 'playing') this.input.listen(this.attentive);
     if (story.ended && !ended && scene.kind === 'walk') {
       this.input.listen(false);
       this.save(false);
@@ -515,12 +524,9 @@ export class Game {
 
   private save(tell: boolean) {
     const { session } = this;
-    if (!session || !session.storable) return;
+    if (!session) return;
     this.savedAt = session.played;
-    const { me, story, played } = session;
-    const kept =
-      this.storage !== null &&
-      store(this.storage, { position: [me.x, me.y, me.z], yaw: me.yaw, story, played });
+    const kept = this.storage !== null && store(this.storage, session.record());
     if (kept && this.storage) {
       this.saved = load(this.storage);
       if (tell) this.notify({ kind: 'saved' });
