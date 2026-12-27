@@ -18,6 +18,8 @@ export function Panel({
       className={`sheet ${className}`}
       role="dialog"
       aria-modal="true"
+      // A click on the bare sheet keeps the keyboard inside it.
+      tabIndex={-1}
       aria-labelledby={id}
       onKeyDown={(e) => {
         if (e.key !== 'Escape' || e.defaultPrevented) return;

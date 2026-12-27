@@ -4,6 +4,7 @@ import type { Heightfield } from '../world/heightfield';
 import type { Plant, PlantId } from '../world/level';
 import { blow, swayInstance } from './wind';
 import { solidGeometry } from './models';
+import { pixels } from './pixels';
 
 interface Look {
   /** Leaves are grey in the file: the colour is given here. */
@@ -166,10 +167,7 @@ function roundNormals(geometry: THREE.BufferGeometry) {
 
 /** How light the parts of a picture that are seen are, from 0 to 1. */
 function brightness(map: THREE.Texture): number {
-  const canvas = new OffscreenCanvas(64, 64);
-  const pen = canvas.getContext('2d', { willReadFrequently: true })!;
-  pen.drawImage(map.image as ImageBitmap, 0, 0, 64, 64);
-  const { data } = pen.getImageData(0, 0, 64, 64);
+  const data = pixels(map.image as ImageBitmap, 64);
   const one = new THREE.Color();
   let [sum, weight] = [0, 0];
   for (let i = 0; i < data.length; i += 4) {

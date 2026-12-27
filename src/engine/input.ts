@@ -70,6 +70,8 @@ export class Input {
     if (on === this.on) return;
     this.on = on;
     this.forget();
+    // The button that closed a conversation is still down: it must not open it again.
+    this.pad()?.buttons.forEach((button, i) => button.pressed && this.padHeld.add(i));
     if (on && this.wasLocked) this.lock();
     if (!on) this.release();
   }
@@ -176,8 +178,7 @@ export class Input {
   }
 
   private pad(): Gamepad | null {
-    if (!this.on || !navigator.getGamepads) return null;
-    return navigator.getGamepads().find((p) => p?.connected && p.mapping === 'standard') ?? null;
+    return this.on ? gamepad() : null;
   }
 
   private readPad(pad: Gamepad) {
@@ -227,6 +228,10 @@ export class Input {
     this.presses.delete(action);
   }
 }
+
+/** The gamepad in use. Some browsers have none, nor the way to ask. */
+export const gamepad = (): Gamepad | null =>
+  navigator.getGamepads?.().find((p) => p?.connected && p.mapping === 'standard') ?? null;
 
 const dead = (v: number | undefined) =>
   v === undefined || Math.abs(v) < 0.16 ? 0 : (v - Math.sign(v) * 0.16) / 0.84;

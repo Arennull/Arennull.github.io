@@ -14,6 +14,13 @@ export function Title() {
   const { saved } = useView();
   const { t, lang, setLang } = useI18n();
   const [screen, setScreen] = useState<Screen>('menu');
+  /** Where one comes back from, to leave the light on it. */
+  const [from, setFrom] = useState<Screen>('menu');
+  const open = (next: Screen) => {
+    setScreen(next);
+    setFrom(next);
+  };
+  const start = from === 'menu' || from === 'sure';
   const onlyTouch = useMediaQuery('(hover: none) and (pointer: coarse)');
   const back = () => setScreen('menu');
 
@@ -37,18 +44,22 @@ export function Title() {
       ) : (
         <nav aria-label="Arennull">
           {saved === 'ok' && (
-            <MenuButton autoFocus onClick={() => game.continue()}>
+            <MenuButton autoFocus={start} onClick={() => game.continue()}>
               {t.title.continue}
             </MenuButton>
           )}
           <MenuButton
-            autoFocus={saved !== 'ok'}
-            onClick={() => (saved === 'ok' ? setScreen('sure') : game.newGame())}
+            autoFocus={start && saved !== 'ok'}
+            onClick={() => (saved === 'ok' ? open('sure') : game.newGame())}
           >
             {t.title.fresh}
           </MenuButton>
-          <MenuButton onClick={() => setScreen('settings')}>{t.title.settings}</MenuButton>
-          <MenuButton onClick={() => setScreen('credits')}>{t.title.credits}</MenuButton>
+          <MenuButton autoFocus={from === 'settings'} onClick={() => open('settings')}>
+            {t.title.settings}
+          </MenuButton>
+          <MenuButton autoFocus={from === 'credits'} onClick={() => open('credits')}>
+            {t.title.credits}
+          </MenuButton>
           <MenuButton lang={nextLang(lang)} onClick={() => setLang(nextLang(lang))}>
             {t.title.language}
           </MenuButton>

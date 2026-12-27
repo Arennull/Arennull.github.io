@@ -46,12 +46,6 @@ export function Talk() {
       ) {
         e.preventDefault();
         game.next();
-      } else if (answers.length > 1 && (e.code === 'ArrowDown' || e.code === 'ArrowUp')) {
-        const all = [...document.querySelectorAll<HTMLButtonElement>('.answers button')];
-        const at = all.indexOf(document.activeElement as HTMLButtonElement);
-        const to = (at + (e.code === 'ArrowDown' ? 1 : -1) + all.length) % all.length;
-        e.preventDefault();
-        all[to]?.focus();
       }
     };
     addEventListener('keydown', onKey);

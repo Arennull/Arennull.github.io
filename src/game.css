@@ -195,6 +195,7 @@ progress::-moz-progress-bar {
 
 /* Sheets --------------------------------------------------------------- */
 .sheet {
+  outline: 0;
   position: absolute;
   inset: 0;
   display: flex;
@@ -408,7 +409,6 @@ input[type='checkbox'] {
 .objective span {
   font-size: 0.98rem;
   font-style: italic;
-  color: var(--dim);
   opacity: 0;
   transition: opacity 1.2s;
 }

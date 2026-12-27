@@ -10,6 +10,7 @@ import { Valley } from '../world/valley';
 import { GameContext, useView } from './GameContext';
 import { Hud } from './Hud';
 import { Journal } from './Journal';
+import { useMenuKeys } from './menuKeys';
 import { Ending, Pause } from './Pause';
 import { Naming, Talk } from './Talk';
 import { Title } from './Title';
@@ -76,6 +77,7 @@ export function App() {
   const [game, setGame] = useState<Game | null>(null);
   const [trouble, setTrouble] = useState<Trouble | null>(null);
   const steady = useSteadyHand();
+  useMenuKeys();
 
   useEffect(() => {
     const element = canvas.current;

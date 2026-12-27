@@ -191,7 +191,6 @@ const LETTERS: Record<string, readonly Stroke[]> = {
   ],
 };
 export const ALPHABET = Object.keys(LETTERS).join('');
-export const canCarve = (text: string) => [...text].every((letter) => letter in LETTERS);
 
 type Pen = CanvasRenderingContext2D;
 

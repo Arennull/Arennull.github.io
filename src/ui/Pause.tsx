@@ -8,15 +8,17 @@ import { SettingsPanel } from './SettingsPanel';
 export function Pause() {
   const game = useGame();
   const { t } = useI18n();
-  const [settings, setSettings] = useState(false);
-  if (settings) return <SettingsPanel onBack={() => setSettings(false)} />;
+  const [settings, setSettings] = useState<'never' | 'open' | 'seen'>('never');
+  if (settings === 'open') return <SettingsPanel onBack={() => setSettings('seen')} />;
   return (
     <Panel title={t.pause.title} onBack={() => game.resume()} className="pause">
       <nav>
-        <MenuButton autoFocus onClick={() => game.resume()}>
+        <MenuButton autoFocus={settings === 'never'} onClick={() => game.resume()}>
           {t.pause.resume}
         </MenuButton>
-        <MenuButton onClick={() => setSettings(true)}>{t.pause.settings}</MenuButton>
+        <MenuButton autoFocus={settings === 'seen'} onClick={() => setSettings('open')}>
+          {t.pause.settings}
+        </MenuButton>
         <MenuButton sound="ui_back" onClick={() => game.toTitle()}>
           {t.pause.quit}
         </MenuButton>
