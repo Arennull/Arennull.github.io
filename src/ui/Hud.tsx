@@ -63,7 +63,7 @@ export function Hud() {
   const hurt = story.health < 100;
   return (
     <div className="hud">
-      {scene !== 'ritual' && !duel && <Objective objective={objective} />}
+      {scene === 'walk' && !duel && <Objective objective={objective} />}
       {notice && <Notice key={notice.id} notice={notice} />}
       {offer && (
         <p className="offer" role="status">

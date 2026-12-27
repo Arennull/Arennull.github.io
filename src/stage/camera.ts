@@ -86,6 +86,11 @@ interface Shot {
   to: THREE.Vector3;
 }
 
+/** Where the camera stands from the traveller, and how high it looks. */
+const TALK_SHOT = { back: 1.35, side: 0.95, eye: 1.72, aim: 1.3 };
+/** The guardian is far taller, and the words take the lower half. */
+const GUARDIAN_SHOT = { back: 1.5, side: 2.1, eye: 1.25, aim: 1.05 };
+
 /** Decides where it is looked from: behind the traveller, or wherever the moment asks. */
 export class Director {
   /** Metres from the eye to the traveller's head. */
@@ -206,6 +211,16 @@ export class Director {
       this.shotId = scene.npc;
       return this.two(now, NPCS[scene.npc]);
     }
+    const { foe, me } = now;
+    const facing =
+      scene.kind === 'encounter' ||
+      scene.kind === 'naming' ||
+      (scene.kind === 'read' && Math.hypot(foe.x - me.x, foe.z - me.z) < 4);
+    if (facing) {
+      if (this.shotId === 'guardian' && this.shot) return this.shot;
+      this.shotId = 'guardian';
+      return this.two(now, foe, GUARDIAN_SHOT);
+    }
     if (scene.kind === 'ritual') {
       this.shotId = 'ritual';
       return this.ritual(scene.time);
@@ -215,7 +230,7 @@ export class Director {
   }
 
   /** The two who talk, from the side where there is room. */
-  private two(now: Seen, other: { x: number; z: number }): Shot {
+  private two(now: Seen, other: { x: number; z: number }, lens = TALK_SHOT): Shot {
     const { me } = now;
     const { valley } = this;
     const [dx, dz] = [other.x - me.x, other.z - me.z];
@@ -225,15 +240,14 @@ export class Director {
     let best: Shot | null = null;
     let worst = Infinity;
     for (const side of [1, -1]) {
-      const back = 1.35;
       const from = new THREE.Vector3(
-        me.x - ux * back + -uz * side * 0.95,
-        base + 1.72,
-        me.z - uz * back + ux * side * 0.95,
+        me.x - ux * lens.back + -uz * side * lens.side,
+        base + lens.eye,
+        me.z - uz * lens.back + ux * side * lens.side,
       );
       const to = new THREE.Vector3(
         me.x + dx * 0.8 - uz * side * -0.12,
-        base + 1.3,
+        base + lens.aim,
         me.z + dz * 0.8 + ux * side * -0.12,
       );
       let blocked = 0;
