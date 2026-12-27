@@ -6,7 +6,7 @@ Lo que había antes de convertir el repositorio en un videojuego, medido el 27 d
 
 | Versión             | Etiqueta       | Commit    | Qué es                                                     |
 | ------------------- | -------------- | --------- | ---------------------------------------------------------- |
-| Portfolio publicado | `portfolio-v1` | `665de31` | Lo que sirve hoy <https://arennull.github.io> desde `main` |
+| Portfolio publicado | `portfolio-v1` | `665de31` | Lo que servía <https://arennull.github.io> antes del juego |
 | Verumbra            | `verumbra-v1`  | `912aa33` | Juego breve dibujado con letras (PR 23, sin fusionar)      |
 
 ```sh
@@ -14,7 +14,7 @@ git switch --detach portfolio-v1   # o verumbra-v1
 npm ci && npm run dev
 ```
 
-`main` no se ha tocado: la web publicada sigue siendo el portfolio.
+El juego sustituye al portfolio en la web desde que su rama entró en `main`.
 
 ## Diferencias con la auditoría del kit
 

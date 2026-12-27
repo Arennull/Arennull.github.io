@@ -5,7 +5,7 @@ Primer capítulo de Arennull. 27 de diciembre de 2026, rama `game/medieval-found
 - **Motor:** Three.js 0.187 sobre WebGL2, elegido midiendo ([ADR-0001](ADR-0001-engine.md)).
 - **Arrancar:** `npm ci` y `npm run dev`. En español, <http://localhost:5173/es/>.
 - **Volver atrás:** etiquetas `portfolio-v1` y `verumbra-v1` ([BASELINE](BASELINE.md)).
-- **Sin publicar:** `main` no se ha tocado y la web sigue sirviendo el portfolio.
+- **Publicado** desde `main` en <https://arennull.github.io>, en lugar del portfolio.
 
 ## Qué se puede jugar
 
@@ -77,6 +77,5 @@ Modelos y animaciones de Quaternius, sonidos de BigSoundBank y Kenney y música 
 
 - Jugarlo y escucharlo: diversión, dificultad del combate y mezcla de sonido solo se pueden juzgar a mano.
 - Probarlo en un equipo modesto y con un mando físico; el mando se ha probado simulado.
-- Decidir la publicación. Fusionar en `main` sustituye el portfolio de <https://arennull.github.io>, incluidos el CV y los proyectos.
 - La CI no ejecuta las pruebas de navegador, que necesitan gráfica y ventana.
 - El juego completo: este es el primer capítulo.
