@@ -1,5 +1,6 @@
 import { expect, it } from 'vitest';
 import shapes from './structures.json';
+import { BRIDGE, BRIDGE_HALF } from './terrain';
 import { Valley } from './valley';
 import { BODY, PACE, walk, type Walker } from './walker';
 
@@ -50,4 +51,17 @@ it('the three stones by the eastern shore let go', () => {
   const me = standing(81.21, -4.83);
   go(me, Math.atan2(3.49, -1.97), PACE.jog, 3);
   expect(farthest(me, 6)).toBeGreaterThan(1.5);
+});
+
+it('the bridge is crossed both ways, along its whole width', () => {
+  const stuck: string[] = [];
+  for (const side of [-1, 1])
+    for (let across = -1.3; across <= 1.3; across += 0.1)
+      for (const pace of [PACE.walk, PACE.sprint]) {
+        const me = standing(BRIDGE[0] + across, BRIDGE[1] + side * (BRIDGE_HALF.length + 2.5));
+        go(me, side > 0 ? Math.PI : 0, pace, 34 / pace);
+        if ((me.z - BRIDGE[1]) * side > -BRIDGE_HALF.length - 1)
+          stuck.push(`${side} ${across.toFixed(1)}: ${me.x.toFixed(1)}, ${me.z.toFixed(1)}`);
+      }
+  expect(stuck).toEqual([]);
 });

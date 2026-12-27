@@ -137,6 +137,17 @@ function level(h: number, to: number, x: number, z: number, at: Spot, near: numb
   return mix(to, h, smoothstep(near, far, Math.hypot(x - at[0], z - at[1])));
 }
 
+/** At both ends of the bridge the road comes up to its stones: no step to stumble on. */
+function bridgeheads(h: number, x: number, z: number): number {
+  const along = Math.abs(z - BRIDGE[1]) - BRIDGE_HALF.length;
+  const across = Math.abs(x - BRIDGE[0]);
+  const share =
+    smoothstep(-2.5, -0.5, along) *
+    (1 - smoothstep(1.5, 7, along)) *
+    (1 - smoothstep(BRIDGE_HALF.width + 0.4, 4.2, across));
+  return mix(h, 2.02, share);
+}
+
 /** Height of the ground, river bed included. */
 export function ground(x: number, z: number): number {
   let h = 2.6 + 4.2 * layered(x * 0.02 + 3.1, z * 0.02, 3, soft);
@@ -165,7 +176,7 @@ export function ground(x: number, z: number): number {
   // Beyond the valley its banks open wide, instead of a trench through the mountains.
   const open = 11 + Math.max(0, Math.abs(x) - REACH) * 0.9;
   const bank = smoothstep(half * 0.55, half + open, away);
-  return mix(-2.3, Math.max(h, 1.4), bank);
+  return bridgeheads(mix(-2.3, Math.max(h, 1.4), bank), x, z);
 }
 
 export function slope(x: number, z: number): number {
