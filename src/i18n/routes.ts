@@ -1,10 +1,9 @@
 import { LANGS, type Lang } from '../lib/types';
 
 /** First path segment of each language. English lives at the root. */
-export const LANG_SEGMENT: Record<Lang, string> = { en: '', es: 'es', ja: 'jp' };
+export const LANG_SEGMENT: Record<Lang, string> = { en: '', es: 'es' };
 
 /** What the language switch shows. */
-export const LANG_LABEL: Record<Lang, string> = { en: 'EN', es: 'ES', ja: 'JP' };
 
 export function langFromPath(pathname: string): Lang {
   const segment = pathname.split('/')[1]?.toLowerCase() ?? '';

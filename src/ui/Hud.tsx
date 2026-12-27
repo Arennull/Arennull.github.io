@@ -1,208 +1,98 @@
-import type { ReactNode } from 'react';
-import { useReducedMotion, useTyped } from '../hooks';
+import { useEffect, useState } from 'react';
+import { healthShare, type View } from '../app/game';
+import { keyName } from '../app/settings';
 import { useI18n } from '../i18n';
-import { LANG_LABEL } from '../i18n/routes';
-import { CLUSTER_COLORS, CONTACT, type Tab } from '../i18n/strings';
-import { EXPLORE_GOAL, levelOf, objectivesOf } from '../lib/progress';
-import { CLUSTERS, LANGS, type Cluster } from '../lib/types';
-import { useGame } from './progress';
-import { useSound } from './sfx';
-import { Avatar } from './sprites';
+import { useSettings, useView } from './GameContext';
 
-export function Hud({ onSkip }: { onSkip: () => void }) {
-  const { t, lang, setLang } = useI18n();
-  const { xp } = useGame();
-  const [sound, setSound] = useSound();
-  const { level, fraction, next } = levelOf(xp);
-
+function Meter({ value, label, kind }: { value: number; label: string; kind: string }) {
   return (
-    <header className="hud">
-      <div className="hud-hero">
-        <Avatar size={30} />
-        <div>
-          <b>{t.hero.name}</b>
-          <small>{t.hero.role}</small>
-        </div>
-      </div>
-
-      <div className="hud-level" aria-live="polite">
-        <span className="lv">
-          {t.level} {level}
-        </span>
-        <span className="rank">{t.ranks[level - 1]}</span>
-        <span
-          className="xp"
-          role="progressbar"
-          aria-valuemin={0}
-          aria-valuemax={100}
-          aria-valuenow={Math.round(fraction * 100)}
-          aria-label="XP"
-        >
-          <span style={{ width: `${fraction * 100}%` }} />
-        </span>
-        <span className="num">{next === null ? `${xp} XP` : `${xp}/${next}`}</span>
-      </div>
-
-      <div className="hud-actions">
-        <button type="button" className="btn small" onClick={onSkip}>
-          {t.skip} ▸
-        </button>
-        <button
-          type="button"
-          className={`btn small sound ${sound ? 'on' : ''}`}
-          aria-pressed={sound}
-          aria-label={t.title.sound}
-          onClick={() => setSound(!sound)}
-        >
-          ♪
-        </button>
-        <div className="lang" role="group" aria-label={t.title.language}>
-          {LANGS.map((code) => (
-            <button
-              type="button"
-              key={code}
-              className={code === lang ? 'active' : ''}
-              aria-pressed={code === lang}
-              onClick={() => setLang(code)}
-            >
-              {LANG_LABEL[code]}
-            </button>
-          ))}
-        </div>
-      </div>
-    </header>
-  );
-}
-
-const TABS: Tab[] = ['map', 'oracle', 'trials', 'quests', 'hero'];
-
-export function Menu({ tab, onTab }: { tab: Tab; onTab: (tab: Tab) => void }) {
-  const { t } = useI18n();
-  return (
-    <nav className="menu" aria-label={t.title.menu}>
-      {TABS.map((id) => (
-        <button
-          type="button"
-          key={id}
-          className={id === tab ? 'active' : ''}
-          aria-current={id === tab ? 'page' : undefined}
-          onClick={() => onTab(id)}
-        >
-          <span className="cursor" aria-hidden>
-            ▶
-          </span>
-          {t.tabs[id]}
-        </button>
-      ))}
-    </nav>
-  );
-}
-
-export function MapInfo({
-  region,
-  onRegion,
-}: {
-  region: Cluster | null;
-  onRegion: (region: Cluster | null) => void;
-}) {
-  const { t } = useI18n();
-  const { progress, reset } = useGame();
-  const done = objectivesOf(progress);
-  const goals: [boolean, string][] = [
-    [done.explore, t.objectives.explore(progress.discovered.length, EXPLORE_GOAL)],
-    [done.ask, t.objectives.ask],
-    [done.battle, t.objectives.battle],
-    [done.quest, t.objectives.quest],
-    [done.train, t.objectives.train],
-    [done.boss, t.objectives.boss],
-    [done.recruit, t.objectives.recruit],
-  ];
-
-  return (
-    <div className="map-info">
-      <h3>{t.objectives.title}</h3>
-      <ul className="goals">
-        {goals.map(([ok, label]) => (
-          <li key={label} className={ok ? 'done' : ''}>
-            <span aria-hidden>{ok ? '☑' : '☐'}</span> {label}
-            {ok && <span className="sr-only"> ({t.objectives.done})</span>}
-          </li>
-        ))}
-      </ul>
-
-      <h3>{t.map.regions}</h3>
-      <ul className="regions">
-        {CLUSTERS.map((cluster) => (
-          <li key={cluster}>
-            <button
-              type="button"
-              className={region === cluster ? 'active' : ''}
-              aria-pressed={region === cluster}
-              onClick={() => onRegion(region === cluster ? null : cluster)}
-            >
-              <i style={{ background: CLUSTER_COLORS[cluster] }} />
-              {t.clusters[cluster]}
-            </button>
-          </li>
-        ))}
-      </ul>
-
-      <footer>
-        <button type="button" className="link" onClick={reset}>
-          {t.objectives.reset}
-        </button>
-        <a className="link" href={CONTACT.repo} target="_blank" rel="noreferrer">
-          {t.source} ↗
-        </a>
-        <small>{t.footer}</small>
-      </footer>
+    <div
+      className={`meter ${kind}`}
+      role="meter"
+      aria-label={label}
+      aria-valuemin={0}
+      aria-valuemax={100}
+      aria-valuenow={Math.round(value * 100)}
+    >
+      <i style={{ transform: `scaleX(${value})` }} />
     </div>
   );
 }
 
-export interface Line {
-  /** Changes whenever a different thing is being said, to restart the typing. */
-  key: string;
-  speaker: string;
-  color: string;
-  title?: string;
-  text: string;
-  extra?: ReactNode;
+/** Shows something for a while. */
+function useAWhile<T>(value: T, seconds: number): boolean {
+  const [gone, setGone] = useState<T | null>(null);
+  useEffect(() => {
+    const id = setTimeout(() => setGone(value), seconds * 1000);
+    return () => clearTimeout(id);
+  }, [value, seconds]);
+  return gone !== value;
 }
 
-export function Dialogue({ line }: { line: Line }) {
-  const reducedMotion = useReducedMotion();
-  const typed = useTyped(line.text, !reducedMotion, line.key);
-  const finished = typed.length >= line.text.length;
-
+function Notice({ notice }: { notice: NonNullable<View['notice']> }) {
+  const { t, lang } = useI18n();
+  const shown = useAWhile(notice.id, notice.kind === 'place' ? 4.2 : 3.4);
+  const text = 'text' in notice ? notice.text[lang] : t.hud[notice.kind];
   return (
-    <section className="dialogue win" aria-live="polite">
-      <span className="speaker" style={{ background: line.color }}>
-        {line.speaker}
-      </span>
-      {line.title && <h2>{line.title}</h2>}
-      <p>
-        {/* Screen readers get the whole line at once; the typing is visual only. */}
-        <span className="sr-only">{line.text}</span>
-        <span aria-hidden>
-          {typed}
-          {!finished && <span className="caret">▌</span>}
-        </span>
-      </p>
-      {finished && line.extra}
-    </section>
+    <p
+      key={notice.id}
+      className={`notice ${notice.kind === 'place' ? 'place' : ''} ${shown ? '' : 'gone'}`}
+      role="status"
+    >
+      {text}
+    </p>
   );
 }
 
-export function Toasts() {
-  const { toasts } = useGame();
+function Objective({ objective }: { objective: View['objective'] }) {
+  const { t } = useI18n();
+  const fresh = useAWhile(objective, 9);
   return (
-    <div className="toasts" aria-live="polite">
-      {toasts.map((toast) => (
-        <span key={toast.id} className={toast.big ? 'big' : ''}>
-          {toast.text}
-        </span>
-      ))}
+    <div className={`objective ${fresh ? 'fresh' : ''}`} role="status">
+      <strong>{t.objective[objective]}</strong>
+      <span>{t.hint[objective]}</span>
+    </div>
+  );
+}
+
+export function Hud() {
+  const { offer, duel, story, notice, objective, scene } = useView();
+  const { t } = useI18n();
+  const { keys } = useSettings();
+  const who = offer?.kind === 'talk' ? ` ${t.names[offer.id]}` : '';
+  const hurt = story.health < 100;
+  return (
+    <div className="hud">
+      {scene === 'walk' && !duel && <Objective objective={objective} />}
+      {notice && <Notice key={notice.id} notice={notice} />}
+      {offer && (
+        <p className="offer" role="status">
+          <kbd>{keyName(keys.interact)}</kbd>
+          {t.act[offer.kind]}
+          {who}
+        </p>
+      )}
+      {duel && (
+        <div className="versus">
+          <span>{t.names.sentinel}</span>
+          <Meter kind="foe" value={duel.foe} label={t.names.sentinel} />
+          <p>
+            <kbd>{keyName(keys.attack)}</kbd> <kbd>{keyName(keys.block)}</kbd>{' '}
+            <kbd>{keyName(keys.dodge)}</kbd> {t.hud.fight}
+          </p>
+        </div>
+      )}
+      {(hurt || duel) && (
+        <div className="body">
+          <Meter kind="health" value={healthShare(story)} label={t.hud.health} />
+          {duel && <Meter kind="stamina" value={duel.stamina} label={t.hud.stamina} />}
+          {story.bread > 0 && hurt && (
+            <p>
+              <kbd>{keyName(keys.eat)}</kbd> {t.hud.bread} × {story.bread}
+            </p>
+          )}
+        </div>
+      )}
     </div>
   );
 }

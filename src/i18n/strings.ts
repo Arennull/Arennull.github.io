@@ -1,917 +1,460 @@
-import type { Part } from '../../content/project-facts';
-import type { MoveId } from '../lib/battle';
-import type { BattleId } from '../lib/progress';
-import type { Cluster, Lang } from '../lib/types';
+import type { Action, Mix, Quality } from '../app/settings';
+import type { EncounterChoice } from '../game/session';
+import type { Objective } from '../game/story';
+import type { Lang } from '../lib/types';
 
-export type Tab = 'map' | 'oracle' | 'trials' | 'quests' | 'hero';
-
-const en = {
-  hero: { name: 'Alejandro Tiscar', role: 'AI Engineer', guild: 'The AI Business' },
-  meta: { title: 'Alejandro Tiscar — AI Engineer · RAG, embeddings & AI brains' },
-  skip: 'Skip to CV',
+export interface Strings {
+  meta: { title: string };
   title: {
-    tagline: 'A portfolio you can play',
-    start: 'New game',
-    confirm: 'Erase the save? Press again',
-    continue: 'Continue',
-    sound: 'Sound',
-    on: 'ON',
-    off: 'OFF',
-    language: 'Language',
-    menu: 'Menu',
-  },
-  tabs: {
-    map: 'Map',
-    oracle: 'Oracle',
-    trials: 'Battles',
-    quests: 'Quests',
-    hero: 'Hero',
-  } satisfies Record<Tab, string>,
-  hints: {
-    map: 'This is my city. Every tower is something I know, built next to what it resembles. Click one to discover it.',
-    oracle: 'Ask me something. You will see how the answer is found, not just the answer.',
-    trials:
-      'Three guardians and a boss. Each fight is a decision I make when I build a search system.',
-    quests: 'Things I have built. Open a quest to see its results.',
-    hero: 'That is me. If you like what you see, recruit me.',
-  } satisfies Record<Tab, string>,
-  level: 'LV',
-  ranks: ['Wanderer', 'Apprentice', 'Swordsman', 'Ronin', 'Samurai', 'Sensei', 'Shogun'],
-  toast: { xp: (n: number) => `+${n} XP`, levelUp: (rank: string) => `Level up! ${rank}` },
-  clusters: {
-    rag: 'RAG',
-    embeddings: 'Embeddings',
-    brains: 'AI brains',
-    eval: 'Evaluation',
-    projects: 'Projects',
-    about: 'About me',
-  } satisfies Record<Cluster, string>,
-  map: {
-    regions: 'Districts',
-    unknown: '???',
-    undiscovered: 'Undiscovered',
-    paths: 'Streets from here',
-    keys: 'Arrow keys to travel · ',
-    drag: 'drag to turn · click a tower',
-  },
-  objectives: {
-    title: 'Objectives',
-    explore: (n: number, goal: number) => `Discover ${goal} towers (${Math.min(n, goal)}/${goal})`,
-    ask: 'Ask the Oracle',
-    battle: 'Win a battle',
-    quest: 'Open a quest',
-    boss: 'Defeat the Hallucination',
-    train: 'Try a training game',
-    done: 'done',
-    recruit: 'Recruit the hero',
-    reset: 'New game',
-  },
-  oracle: {
-    title: 'Ask the Oracle',
-    sources: 'Sources',
-    on: 'With sources',
-    off: 'From memory',
-    log: {
-      embed: (dims: number) => `Question → ${dims} numbers`,
-      search: (v: number, k: number) => `Meaning: ${v} hits · Keywords: ${k} hits`,
-      fuse: (n: number) => `Both lists merged → ${n} sources`,
-    },
-    ungrounded: 'No sources. Nothing it says next is true: this is what a model makes up.',
-    speaker: 'Oracle',
-    liar: 'Made up on purpose (no sources)',
-    train: 'Training: play with the embeddings',
-    search: {
-      label: 'Search my knowledge',
-      placeholder: 'reranker, memory, pgvector…',
-      go: 'Search',
-      note: 'No language model here: this is the retrieval half. These are the sources a model would be handed to answer you.',
-      none: 'No tower holds those words. Try others.',
-      seed: 'No model in your browser to embed free text, so the best keyword hits lend it their vectors.',
-    },
-    modes: {
-      label: 'Retrieve by',
-      vector: 'Meaning',
-      lexical: 'Keywords',
-      hybrid: 'Both',
-    },
-    inside: {
-      title: 'Under the hood',
-      fragment: 'Fragment',
-      merged: 'Merged',
-      missing: (n: number) => `This way misses ${n} of the sources the answer cites.`,
-    },
-    evaluation: {
-      title: 'Evaluation, live',
-      run: 'Run it now',
-      note: (n: number) =>
-        `${n} cases: my 8 questions in 3 languages, scored against the sources each answer cites. It is a small set, and I tuned the texts until “Both” passed; a test keeps it that way.`,
-      recall: 'Recall@5',
-      mrr: 'MRR',
-      all: 'All',
-      code: 'See the tests',
-    },
-  },
-  battle: {
-    back: 'All battles',
-    hp: 'HP',
-    appears: (name: string) => `${name} blocks the way.`,
-    prompt: 'What will you do?',
-    fight: 'Fight',
-    guard: 'Guard',
-    teaItem: 'Tea',
-    run: 'Run',
-    cancel: 'Back',
-    moves: {
-      vector: 'Vector Slash',
-      keyword: 'Exact Strike',
-      overlap: 'Overlap Cut',
-      cite: 'Cite Sources',
-    } satisfies Record<MoveId, string>,
-    why: {
-      vector: 'Meaning finds what words miss.',
-      keyword: 'An exact name tells twins apart.',
-      overlap: 'With overlap, nothing is cut in half.',
-      cite: 'A claim with no source falls.',
-    } satisfies Record<MoveId, string>,
-    uses: (move: string) => `You use ${move}!`,
-    weak: 'It hits hard!',
-    resist: 'It barely scratches…',
-    stale: 'The enemy saw it coming.',
-    guards: 'You raise your guard.',
-    tea: (n: number) => `You sip green tea. +${n} HP.`,
-    enemyUses: (name: string, move: string) => `${name} uses ${move}!`,
-    blocked: 'You block it.',
-    counter: 'Counter-strike!',
-    charge: (name: string) => `${name} gathers strength… Guard!`,
-    falls: (name: string) => `${name} falls!`,
-    enemyMoves: {
-      retriever: { normal: 'Vague Answer', heavy: 'No Results' },
-      chunking: { normal: 'Snip', heavy: 'Total Shred' },
-      closer: { normal: 'Copycat', heavy: 'False Twin' },
-      boss: { normal: 'Made-up Fact', heavy: 'Fake Citation' },
-    } satisfies Record<BattleId, { normal: string; heavy: string }>,
-    won: 'Victory!',
-    lost: 'Defeated…',
-    retry: 'Fight again',
-    loot: 'Loot',
-    beaten: 'beaten',
-    locked: 'Beat the three guardians first.',
-    weakTo: (move: string) => `Weak to ${move}`,
-    scout: 'Explore the city to learn its weakness.',
-    resistWhy: {
-      retriever: 'A lost query shares no words with its answer.',
-      chunking: 'A source cut in half proves nothing.',
-      closer: 'By meaning, the twins look the same.',
-      boss: 'More overlap only repeats the lie.',
-    } satisfies Record<BattleId, string>,
-  },
-  enemies: {
-    retriever: 'Lost Query',
-    chunking: 'The Shredder',
-    closer: 'The Mimic',
-    boss: 'The Hallucination',
-  } satisfies Record<BattleId, string>,
-  loot: {
-    retriever: 'Compass of Recall',
-    chunking: 'Overlap Shears',
-    closer: 'Cosine Lens',
-    boss: 'Seal of Sources',
-  } satisfies Record<BattleId, string>,
-  boss: {
-    ending: 'The Hallucination is sealed. One thing left: recruit the hero.',
-  },
-  trials: {
-    reward: 'Reward',
-    learned: 'Lesson',
-    names: { retriever: 'Be the retriever', chunking: 'Chunking lab', closer: 'Closer or farther' },
-    blurbs: {
-      retriever: 'A query that never found its answer.',
-      chunking: 'It cuts every text it finds.',
-      closer: 'Two shapes that look the same.',
-      boss: 'Many eyes, no sources.',
-    } satisfies Record<BattleId, string>,
-    training: 'Training',
-    trainingNote: 'Optional mini-games on real embeddings.',
-  },
-  retriever: {
-    intro: 'Pick the 3 cards the search ranks highest.',
-    round: (n: number, total: number) => `Round ${n}/${total}`,
-    check: 'Check',
-    picked: (n: number) => `${n}/3`,
-    next: 'Next',
-    again: 'Again',
-    score: (hits: number) => `${hits}/3 right`,
-    total: (hits: number, max: number) => `Total ${hits}/${max}`,
-    yours: 'you',
-    lesson:
-      'Search by meaning ignores shared words. Where your guess and the ranking differ is what an evaluation measures.',
-  },
-  chunking: {
-    intro: 'Goal: the top chunk must hold the whole answer.',
-    size: 'Chunk size',
-    chars: 'chars',
-    overlap: 'Overlap',
-    question: 'Question',
-    chunks: (n: number) => `${n} chunks`,
-    top: 'found',
-    hasAnswer: 'whole answer',
-    verdictOk: 'Solved: the top chunk holds the answer.',
-    verdictLow: (rank: number) => `Close: the answer is whole but ranks #${rank}.`,
-    verdictSplit: 'The answer got cut in two.',
-    context: (chars: number) => `${chars} chars sent`,
-    lesson:
-      'Small chunks cut answers; big ones add noise; overlap patches the cuts. Only a test set tells you the right size.',
-  },
-  closer: {
-    intro: 'Which one is closer to the word on top?',
-    streak: 'Streak',
-    best: 'Best',
-    right: 'Right!',
-    wrong: 'Miss.',
-    next: 'Next',
-    lesson:
-      'Nobody gave the model a dictionary. It learned these distances from usage, in two languages at once.',
-  },
-  quests: {
-    main: 'Main quest',
-    side: 'Side quest',
-    codename: 'codename',
-    loot: 'Results',
-    items: 'Tools',
-    visit: 'Visit',
-    locate: 'Show on map',
-    details: 'How it was done',
-    done: 'read',
-    back: 'Quest map',
-    parts: { lead: 'Main author', co: 'Co-author', contributor: 'Contributor' } satisfies Record<
-      Part,
-      string
-    >,
-    commits: (mine: number, total?: number) =>
-      total === undefined ? `${mine} commits of my own` : `${mine} of ${total} commits`,
-    decisions: 'Decisions and what was turned down',
-  },
-  sheet: {
-    class: 'Class',
-    guild: 'Clan',
-    stats: 'Discovered by you',
-    inventory: 'Tools',
-    languages: 'Languages',
-    languagesNote: (n: number) => `Repos where I have written each one, out of ${n}.`,
-    trophies: 'Trophies',
-    recruit: 'Recruit',
-    github: 'GitHub',
-    quest: 'Seeking a clan where search and knowledge are the main quest.',
-  },
-  ending: {
-    title: 'The city sleeps safe.',
-    stats: (
-      towers: number,
-      total: number,
-      asked: number,
-      questions: number,
-      quests: number,
-      all: number,
-    ) => `${towers}/${total} towers · ${asked}/${questions} questions · ${quests}/${all} quests`,
-  },
-  cv: {
-    title: 'Alejandro Tiscar — AI Engineer',
-    bullets: [
-      'RAG systems in production: hybrid search on pgvector, rank fusion, incremental ingestion.',
-      'Assistants with long-term memory, persona and guardrails that run outside the model.',
-      'Decisions backed by evaluation: held-out test sets, recall@k, MRR, cost and latency.',
-    ],
-    projects: 'Projects',
-    experience: 'Experience',
-    since: (date: string) => `The AI Business · AI Engineer · ${date} – today`,
-    location: 'Spain · open to remote work and to relocating',
-    spoken: 'Languages',
-    spokenList: 'Spanish (native) · English (professional) · Japanese (basic)',
-    code: 'Programming languages',
-    print: 'Print or save as PDF',
-    stack: 'Stack',
-    close: 'Back to the game',
-  },
-  footer: 'Real embeddings, no backend.',
-  source: 'Source',
-  fallback: 'No 3D here, so this is the flat map.',
-};
+    tagline: string;
+    continue: string;
+    fresh: string;
+    settings: string;
+    credits: string;
+    language: string;
+    sure: string;
+    sureText: string;
+    yes: string;
+    no: string;
+    damaged: string;
+    newer: string;
+    touch: string;
+  };
+  loading: string;
+  names: { mara: string; edric: string; sentinel: string };
+  act: Record<'talk' | 'rub' | 'loaf' | 'look' | 'sentinel' | 'stone' | 'altar', string>;
+  objective: Record<Objective, string>;
+  hint: Record<Objective, string>;
+  encounter: Record<EncounterChoice, string>;
+  naming: { title: string; help: string; back: string };
+  hud: {
+    health: string;
+    stamina: string;
+    bread: string;
+    goOn: string;
+    leave: string;
+    saved: string;
+    unsaved: string;
+    rubbed: string;
+    gotBread: string;
+    gotStone: string;
+    eaten: string;
+    fight: string;
+  };
+  journal: {
+    title: string;
+    quest: string;
+    rubbings: string;
+    noRubbing: string;
+    bag: string;
+    empty: string;
+    bread: string;
+    breadText: string;
+    stone: string;
+    stoneText: string;
+    map: string;
+    you: string;
+    close: string;
+    places: {
+      village: string;
+      workshop: string;
+      bridge: string;
+      grove: string;
+      lookout: string;
+      hill: string;
+    };
+  };
+  pause: { title: string; resume: string; settings: string; controls: string; quit: string };
+  settings: {
+    title: string;
+    quality: string;
+    auto: string;
+    qualities: Record<Quality, string>;
+    sound: string;
+    mixes: Record<Mix, string>;
+    muted: string;
+    comfort: string;
+    sensitivity: string;
+    invertY: string;
+    shake: string;
+    calm: string;
+    textSize: string;
+    keys: string;
+    press: string;
+    reset: string;
+    actions: Record<Action, string>;
+    mouse: string;
+    back: string;
+  };
+  credits: {
+    title: string;
+    made: string;
+    models: string;
+    sound: string;
+    music: string;
+    engine: string;
+    fonts: string;
+    licences: string;
+    back: string;
+  };
+  end: {
+    title: string;
+    named: string;
+    broken: string;
+    time: string;
+    stones: string;
+    stay: string;
+    menu: string;
+  };
+  error: { title: string; webgl: string; load: string; lost: string; retry: string };
+}
 
-export type Strings = typeof en;
+const en: Strings = {
+  meta: { title: 'Arennull' },
+  title: {
+    tagline: 'The beacon of Valdabruma',
+    continue: 'Continue',
+    fresh: 'New game',
+    settings: 'Settings',
+    credits: 'Credits',
+    language: 'Español',
+    sure: 'Start again?',
+    sureText: 'Your current journey will be written over.',
+    yes: 'Start again',
+    no: 'Keep it',
+    damaged:
+      'Your saved journey could not be read. It has been kept aside, and you can start a new one.',
+    newer: 'Your saved journey comes from a newer version of the game. It has been kept aside.',
+    touch: 'This journey needs a keyboard or a gamepad.',
+  },
+  loading: 'The mist is lifting',
+  names: { mara: 'Mara', edric: 'Edric', sentinel: 'The guardian' },
+  act: {
+    talk: 'Talk to',
+    rub: 'Rub the inscription',
+    loaf: 'Take the bread',
+    look: 'Look',
+    sentinel: 'Approach the guardian',
+    stone: 'Take the signal stone',
+    altar: 'Set the stone',
+  },
+  objective: {
+    find_mara: 'Go down to the village',
+    see_edric: 'Speak to Edric, the stonecutter',
+    learn_name: 'Find the three parts of the name',
+    face_sentinel: 'Climb to the hill of the beacon',
+    take_stone: 'Take the signal stone',
+    light_beacon: 'Carry the stone to the altar',
+    return_to_mara: 'Go back to Mara',
+    explore: 'The valley is yours',
+  },
+  hint: {
+    find_mara: 'The road goes down through the houses. Someone keeps the bridge.',
+    see_edric: 'The workshop with the lantern, east of the well. Follow the hammer.',
+    learn_name:
+      'At the foot of the bridge; in the grove, to the west; at the lookout, to the east.',
+    face_sentinel: 'Past the bridge, the road climbs north. He may be fought, too.',
+    take_stone: 'It lies before the guardian.',
+    light_beacon: 'The altar is at the far side of the cloister.',
+    return_to_mara: 'She waits by the bridge.',
+    explore: 'There is no hurry any more.',
+  },
+  encounter: {
+    name: 'Call him by his name',
+    force: 'Take the stone by force',
+    leave: 'Step back',
+  },
+  naming: {
+    title: 'Say his name',
+    help: 'The verses tell the order.',
+    back: 'Stay silent',
+  },
+  hud: {
+    health: 'Health',
+    stamina: 'Stamina',
+    bread: 'Bread',
+    goOn: 'Go on',
+    leave: 'Leave',
+    saved: 'Journey saved',
+    unsaved: 'Your browser does not let the game save',
+    rubbed: 'A new rubbing in your journal',
+    gotBread: 'Bread for the road',
+    gotStone: 'The signal stone',
+    eaten: 'You feel better',
+    fight: 'attack · block · dodge',
+  },
+  journal: {
+    title: 'Journal',
+    quest: 'The beacon of Valdabruma',
+    rubbings: 'Rubbings',
+    noRubbing: 'Blank paper',
+    bag: 'Bag',
+    empty: 'Paper, charcoal and a sword.',
+    bread: 'Bread',
+    breadText: 'Restores some health.',
+    stone: 'Signal stone',
+    stoneText: 'Cold, and lit from within.',
+    map: 'Map',
+    you: 'You',
+    close: 'Close',
+    places: {
+      village: 'Valdabruma',
+      workshop: 'Workshop',
+      bridge: 'Bridge',
+      grove: 'Grove',
+      lookout: 'Lookout',
+      hill: 'Beacon',
+    },
+  },
+  pause: {
+    title: 'A halt on the road',
+    resume: 'Go on',
+    settings: 'Settings',
+    controls: 'Controls',
+    quit: 'Save and leave',
+  },
+  settings: {
+    title: 'Settings',
+    quality: 'Image',
+    auto: 'Automatic',
+    qualities: { low: 'Light', normal: 'Normal', high: 'High' },
+    sound: 'Sound',
+    mixes: {
+      master: 'Overall',
+      music: 'Music',
+      ambience: 'Surroundings',
+      effects: 'Effects',
+      interface: 'Interface',
+    },
+    muted: 'Silence everything',
+    comfort: 'Comfort',
+    sensitivity: 'Camera speed',
+    invertY: 'Invert vertical camera',
+    shake: 'Camera shake',
+    calm: 'Less motion and fewer flashes',
+    textSize: 'Text size',
+    keys: 'Keys',
+    press: 'Press a key…',
+    reset: 'Usual keys',
+    actions: {
+      forward: 'Forwards',
+      back: 'Backwards',
+      left: 'Left',
+      right: 'Right',
+      run: 'Run',
+      interact: 'Use, talk',
+      attack: 'Attack',
+      block: 'Block',
+      dodge: 'Dodge',
+      eat: 'Eat bread',
+      journal: 'Journal',
+    },
+    mouse:
+      'Mouse: look around. Left button attacks, right button blocks, the wheel moves the camera closer. A gamepad works too.',
+    back: 'Back',
+  },
+  credits: {
+    title: 'Credits',
+    made: 'A game by Arennull',
+    models: 'Village, nature, objects, characters and animations: Quaternius (CC0)',
+    sound: 'Sounds: Joseph Sardin, BigSoundBank (CC0) · Kenney (CC0)',
+    music: 'Music: RandomMind (CC0)',
+    engine: 'Engine',
+    fonts:
+      'Typefaces: Alegreya, Juan Pablo del Peral · Grenze Gotisch, Renata Polastri and Omnibus-Type (OFL)',
+    licences: 'All licences',
+    back: 'Back',
+  },
+  end: {
+    title: 'The light came back',
+    named: 'Orthavel stands beside the beacon, and he knows for whom.',
+    broken: 'The beacon burns alone. The village will take turns watching over it.',
+    time: 'Time on the road',
+    stones: 'Rubbings',
+    stay: 'Stay in the valley',
+    menu: 'To the title',
+  },
+  error: {
+    title: 'The mist does not lift',
+    webgl:
+      'This browser cannot draw the valley. The game needs WebGL 2: try another browser, or turn on hardware acceleration.',
+    load: 'Something could not be loaded. Check your connection and try again.',
+    lost: 'The graphics card stopped answering. Your journey is saved.',
+    retry: 'Try again',
+  },
+};
 
 const es: Strings = {
-  hero: { name: 'Alejandro Tiscar', role: 'AI Engineer', guild: 'The AI Business' },
-  meta: { title: 'Alejandro Tiscar — AI Engineer · RAG, embeddings y cerebros de IA' },
-  skip: 'Saltar al CV',
+  meta: { title: 'Arennull' },
   title: {
-    tagline: 'Un portfolio que se juega',
-    start: 'Nueva partida',
-    confirm: '¿Borrar la partida? Pulsa otra vez',
+    tagline: 'La baliza de Valdabruma',
     continue: 'Continuar',
+    fresh: 'Nueva partida',
+    settings: 'Ajustes',
+    credits: 'Créditos',
+    language: 'English',
+    sure: '¿Empezar de nuevo?',
+    sureText: 'Se escribirá encima de tu viaje actual.',
+    yes: 'Empezar de nuevo',
+    no: 'Conservarlo',
+    damaged: 'Tu viaje guardado no se puede leer. Se ha apartado una copia y puedes empezar otro.',
+    newer: 'Tu viaje guardado es de una versión más nueva del juego. Se ha apartado una copia.',
+    touch: 'Este viaje necesita teclado o mando.',
+  },
+  loading: 'Se levanta la bruma',
+  names: { mara: 'Mara', edric: 'Edric', sentinel: 'El guardián' },
+  act: {
+    talk: 'Hablar con',
+    rub: 'Calcar la inscripción',
+    loaf: 'Coger el pan',
+    look: 'Mirar',
+    sentinel: 'Acercarte al guardián',
+    stone: 'Coger la piedra de señal',
+    altar: 'Colocar la piedra',
+  },
+  objective: {
+    find_mara: 'Baja a la aldea',
+    see_edric: 'Habla con Edric, el cantero',
+    learn_name: 'Busca las tres partes del nombre',
+    face_sentinel: 'Sube a la colina de la baliza',
+    take_stone: 'Coge la piedra de señal',
+    light_beacon: 'Lleva la piedra al altar',
+    return_to_mara: 'Vuelve con Mara',
+    explore: 'El valle es tuyo',
+  },
+  hint: {
+    find_mara: 'El camino baja entre las casas. Alguien guarda el puente.',
+    see_edric: 'El taller del farol, a levante del pozo. Sigue el martillo.',
+    learn_name: 'Al pie del puente; en la arboleda, a poniente; en el mirador, a levante.',
+    face_sentinel: 'Pasado el puente, el camino sube al norte. También se le puede pelear.',
+    take_stone: 'Está delante del guardián.',
+    light_beacon: 'El altar está al fondo del claustro.',
+    return_to_mara: 'Espera junto al puente.',
+    explore: 'Ya no hay prisa.',
+  },
+  encounter: {
+    name: 'Llamarlo por su nombre',
+    force: 'Tomar la piedra por la fuerza',
+    leave: 'Dar un paso atrás',
+  },
+  naming: {
+    title: 'Di su nombre',
+    help: 'Los versos dicen el orden.',
+    back: 'Callar',
+  },
+  hud: {
+    health: 'Salud',
+    stamina: 'Aliento',
+    bread: 'Pan',
+    goOn: 'Seguir',
+    leave: 'Irse',
+    saved: 'Viaje guardado',
+    unsaved: 'Tu navegador no deja guardar la partida',
+    rubbed: 'Un calco nuevo en tu diario',
+    gotBread: 'Pan para el camino',
+    gotStone: 'La piedra de señal',
+    eaten: 'Te sientes mejor',
+    fight: 'atacar · bloquear · esquivar',
+  },
+  journal: {
+    title: 'Diario',
+    quest: 'La baliza de Valdabruma',
+    rubbings: 'Calcos',
+    noRubbing: 'Papel en blanco',
+    bag: 'Bolsa',
+    empty: 'Papel, carbón y una espada.',
+    bread: 'Pan',
+    breadText: 'Devuelve algo de salud.',
+    stone: 'Piedra de señal',
+    stoneText: 'Fría, y encendida por dentro.',
+    map: 'Mapa',
+    you: 'Tú',
+    close: 'Cerrar',
+    places: {
+      village: 'Valdabruma',
+      workshop: 'Taller',
+      bridge: 'Puente',
+      grove: 'Arboleda',
+      lookout: 'Mirador',
+      hill: 'Baliza',
+    },
+  },
+  pause: {
+    title: 'Un alto en el camino',
+    resume: 'Seguir',
+    settings: 'Ajustes',
+    controls: 'Controles',
+    quit: 'Guardar y salir',
+  },
+  settings: {
+    title: 'Ajustes',
+    quality: 'Imagen',
+    auto: 'Automática',
+    qualities: { low: 'Ligera', normal: 'Normal', high: 'Alta' },
     sound: 'Sonido',
-    on: 'SÍ',
-    off: 'NO',
-    language: 'Idioma',
-    menu: 'Menú',
-  },
-  tabs: { map: 'Mapa', oracle: 'Oráculo', trials: 'Combates', quests: 'Misiones', hero: 'Héroe' },
-  hints: {
-    map: 'Esta es mi ciudad. Cada torre es algo que sé, levantada junto a lo que se le parece. Haz clic en una para descubrirla.',
-    oracle: 'Pregúntame algo. Verás cómo se encuentra la respuesta, no solo la respuesta.',
-    trials:
-      'Tres guardianes y un jefe. Cada combate es una decisión que tomo al construir un buscador.',
-    quests: 'Cosas que he construido. Abre una misión para ver sus resultados.',
-    hero: 'Ese soy yo. Si te gusta lo que ves, reclútame.',
-  },
-  level: 'NV',
-  ranks: ['Errante', 'Aprendiz', 'Espadachín', 'Ronin', 'Samurái', 'Sensei', 'Shogun'],
-  toast: { xp: (n) => `+${n} XP`, levelUp: (rank) => `¡Subes de nivel! ${rank}` },
-  clusters: {
-    rag: 'RAG',
-    embeddings: 'Embeddings',
-    brains: 'Cerebros de IA',
-    eval: 'Evaluación',
-    projects: 'Proyectos',
-    about: 'Sobre mí',
-  },
-  map: {
-    regions: 'Barrios',
-    unknown: '???',
-    undiscovered: 'Sin descubrir',
-    paths: 'Calles desde aquí',
-    keys: 'Flechas para viajar · ',
-    drag: 'arrastra para girar · haz clic en una torre',
-  },
-  objectives: {
-    title: 'Objetivos',
-    explore: (n, goal) => `Descubre ${goal} torres (${Math.min(n, goal)}/${goal})`,
-    ask: 'Pregunta al Oráculo',
-    battle: 'Gana un combate',
-    quest: 'Abre una misión',
-    boss: 'Derrota a la Alucinación',
-    train: 'Prueba un entrenamiento',
-    done: 'hecho',
-    recruit: 'Recluta al héroe',
-    reset: 'Nueva partida',
-  },
-  oracle: {
-    title: 'Pregunta al Oráculo',
-    sources: 'Fuentes',
-    on: 'Con fuentes',
-    off: 'De memoria',
-    log: {
-      embed: (dims) => `Pregunta → ${dims} números`,
-      search: (v, k) => `Significado: ${v} aciertos · Palabras: ${k} aciertos`,
-      fuse: (n) => `Las dos listas fusionadas → ${n} fuentes`,
+    mixes: {
+      master: 'General',
+      music: 'Música',
+      ambience: 'Entorno',
+      effects: 'Efectos',
+      interface: 'Interfaz',
     },
-    ungrounded: 'Sin fuentes. Nada de lo que dice a continuación es cierto: así inventa un modelo.',
-    speaker: 'Oráculo',
-    liar: 'Inventado a propósito (sin fuentes)',
-    train: 'Entrenamiento: juega con los embeddings',
-    search: {
-      label: 'Busca en lo que sé',
-      placeholder: 'reranker, memoria, pgvector…',
-      go: 'Buscar',
-      note: 'Aquí no hay modelo de lenguaje: es la mitad de recuperación. Estas son las fuentes que recibiría un modelo para responderte.',
-      none: 'Ninguna torre contiene esas palabras. Prueba otras.',
-      seed: 'En tu navegador no hay modelo para vectorizar texto libre, así que los mejores aciertos por palabras le prestan sus vectores.',
+    muted: 'Silenciarlo todo',
+    comfort: 'Comodidad',
+    sensitivity: 'Velocidad de la cámara',
+    invertY: 'Invertir la cámara en vertical',
+    shake: 'Temblor de cámara',
+    calm: 'Menos movimiento y destellos',
+    textSize: 'Tamaño del texto',
+    keys: 'Teclas',
+    press: 'Pulsa una tecla…',
+    reset: 'Teclas de siempre',
+    actions: {
+      forward: 'Adelante',
+      back: 'Atrás',
+      left: 'Izquierda',
+      right: 'Derecha',
+      run: 'Correr',
+      interact: 'Usar, hablar',
+      attack: 'Atacar',
+      block: 'Bloquear',
+      dodge: 'Esquivar',
+      eat: 'Comer pan',
+      journal: 'Diario',
     },
-    modes: {
-      label: 'Recuperar por',
-      vector: 'Significado',
-      lexical: 'Palabras',
-      hybrid: 'Ambos',
-    },
-    inside: {
-      title: 'Por dentro',
-      fragment: 'Fragmento',
-      merged: 'Fusión',
-      missing: (n) => `Así se pierden ${n} de las fuentes que cita la respuesta.`,
-    },
-    evaluation: {
-      title: 'Evaluación, en vivo',
-      run: 'Ejecutar ahora',
-      note: (n) =>
-        `${n} casos: mis 8 preguntas en 3 idiomas, puntuadas contra las fuentes que cita cada respuesta. Es un conjunto pequeño y ajusté los textos hasta que «Ambos» pasó; un test lo mantiene así.`,
-      recall: 'Recall@5',
-      mrr: 'MRR',
-      all: 'Todos',
-      code: 'Ver los tests',
-    },
+    mouse:
+      'Ratón: mirar alrededor. El botón izquierdo ataca, el derecho bloquea y la rueda acerca la cámara. También funciona un mando.',
+    back: 'Volver',
   },
-  battle: {
-    back: 'Todos los combates',
-    hp: 'PV',
-    appears: (name) => `${name} te corta el paso.`,
-    prompt: '¿Qué haces?',
-    fight: 'Atacar',
-    guard: 'Guardia',
-    teaItem: 'Té',
-    run: 'Huir',
-    cancel: 'Volver',
-    moves: {
-      vector: 'Tajo vectorial',
-      keyword: 'Golpe exacto',
-      overlap: 'Corte con solape',
-      cite: 'Citar fuentes',
-    },
-    why: {
-      vector: 'El significado encuentra lo que las palabras no.',
-      keyword: 'Un nombre exacto distingue a los gemelos.',
-      overlap: 'Con solape nada queda partido.',
-      cite: 'Una afirmación sin fuente se cae.',
-    },
-    uses: (move) => `¡Usas ${move}!`,
-    weak: '¡Golpe certero!',
-    resist: 'Apenas le hace nada…',
-    stale: 'El enemigo ya se lo esperaba.',
-    guards: 'Te pones en guardia.',
-    tea: (n) => `Bebes té verde. +${n} PV.`,
-    enemyUses: (name, move) => `¡${name} usa ${move}!`,
-    blocked: 'Lo bloqueas.',
-    counter: '¡Contraataque!',
-    charge: (name) => `${name} concentra su fuerza… ¡Guardia!`,
-    falls: (name) => `¡${name} cae!`,
-    enemyMoves: {
-      retriever: { normal: 'Respuesta vaga', heavy: 'Sin resultados' },
-      chunking: { normal: 'Tijeretazo', heavy: 'Trituración total' },
-      closer: { normal: 'Imitación', heavy: 'Gemelo falso' },
-      boss: { normal: 'Dato inventado', heavy: 'Cita falsa' },
-    },
-    won: '¡Victoria!',
-    lost: 'Derrota…',
-    retry: 'Luchar otra vez',
-    loot: 'Botín',
-    beaten: 'vencido',
-    locked: 'Vence antes a los tres guardianes.',
-    weakTo: (move) => `Débil a ${move}`,
-    scout: 'Explora la ciudad para conocer su debilidad.',
-    resistWhy: {
-      retriever: 'Una consulta perdida no comparte palabras con su respuesta.',
-      chunking: 'Una fuente partida por la mitad no prueba nada.',
-      closer: 'Por significado, los gemelos parecen el mismo.',
-      boss: 'Más solape solo repite la mentira.',
-    },
+  credits: {
+    title: 'Créditos',
+    made: 'Un juego de Arennull',
+    models: 'Aldea, naturaleza, objetos, personajes y animaciones: Quaternius (CC0)',
+    sound: 'Sonidos: Joseph Sardin, BigSoundBank (CC0) · Kenney (CC0)',
+    music: 'Música: RandomMind (CC0)',
+    engine: 'Motor',
+    fonts:
+      'Tipografías: Alegreya, Juan Pablo del Peral · Grenze Gotisch, Renata Polastri y Omnibus-Type (OFL)',
+    licences: 'Todas las licencias',
+    back: 'Volver',
   },
-  enemies: {
-    retriever: 'Consulta Perdida',
-    chunking: 'La Trituradora',
-    closer: 'El Mímico',
-    boss: 'La Alucinación',
+  end: {
+    title: 'La luz ha vuelto',
+    named: 'Orthavel sigue en pie junto a la baliza, y sabe para quién.',
+    broken: 'La baliza arde sola. La aldea se turnará para velarla.',
+    time: 'Tiempo de camino',
+    stones: 'Calcos',
+    stay: 'Quedarte en el valle',
+    menu: 'Al título',
   },
-  loot: {
-    retriever: 'Brújula del Recall',
-    chunking: 'Tijeras del Solape',
-    closer: 'Lente del Coseno',
-    boss: 'Sello de las Fuentes',
+  error: {
+    title: 'La bruma no se levanta',
+    webgl:
+      'Este navegador no puede dibujar el valle. El juego necesita WebGL 2: prueba con otro navegador o activa la aceleración por hardware.',
+    load: 'No se ha podido cargar algo. Revisa la conexión y vuelve a intentarlo.',
+    lost: 'La tarjeta gráfica ha dejado de responder. Tu viaje está guardado.',
+    retry: 'Volver a intentarlo',
   },
-  boss: {
-    ending: 'La Alucinación queda sellada. Solo falta una cosa: reclutar al héroe.',
-  },
-  trials: {
-    reward: 'Recompensa',
-    learned: 'Lección',
-    names: {
-      retriever: 'Sé el retriever',
-      chunking: 'Laboratorio de troceado',
-      closer: 'Más cerca o más lejos',
-    },
-    blurbs: {
-      retriever: 'Una consulta que nunca encontró respuesta.',
-      chunking: 'Corta todo texto que encuentra.',
-      closer: 'Dos formas que parecen la misma.',
-      boss: 'Muchos ojos, ninguna fuente.',
-    },
-    training: 'Entrenamiento',
-    trainingNote: 'Minijuegos opcionales con embeddings reales.',
-  },
-  retriever: {
-    intro: 'Elige las 3 cartas que el buscador pone más arriba.',
-    round: (n, total) => `Ronda ${n}/${total}`,
-    check: 'Comprobar',
-    picked: (n) => `${n}/3`,
-    next: 'Siguiente',
-    again: 'Otra vez',
-    score: (hits) => `${hits}/3 aciertos`,
-    total: (hits, max) => `Total ${hits}/${max}`,
-    yours: 'tú',
-    lesson:
-      'Buscar por significado ignora las palabras compartidas. Donde tu apuesta y el ranking difieren es lo que mide una evaluación.',
-  },
-  chunking: {
-    intro: 'Objetivo: que el primer trozo contenga la respuesta entera.',
-    size: 'Tamaño',
-    chars: 'car.',
-    overlap: 'Solape',
-    question: 'Pregunta',
-    chunks: (n) => `${n} trozos`,
-    top: 'hallado',
-    hasAnswer: 'respuesta entera',
-    verdictOk: 'Resuelto: el primer trozo contiene la respuesta.',
-    verdictLow: (rank) => `Casi: la respuesta está entera pero queda la n.º ${rank}.`,
-    verdictSplit: 'La respuesta ha quedado partida en dos.',
-    context: (chars) => `${chars} car. enviados`,
-    lesson:
-      'Los trozos pequeños parten respuestas; los grandes meten ruido; el solape remienda los cortes. Solo un conjunto de pruebas te dice el tamaño bueno.',
-  },
-  closer: {
-    intro: '¿Cuál está más cerca de la palabra de arriba?',
-    streak: 'Racha',
-    best: 'Mejor',
-    right: '¡Bien!',
-    wrong: 'Fallo.',
-    next: 'Siguiente',
-    lesson:
-      'Nadie le dio un diccionario al modelo. Aprendió estas distancias del uso, en dos idiomas a la vez.',
-  },
-  quests: {
-    main: 'Misión principal',
-    side: 'Misión secundaria',
-    codename: 'nombre en clave',
-    loot: 'Resultados',
-    items: 'Herramientas',
-    visit: 'Visitar',
-    locate: 'Ver en el mapa',
-    details: 'Cómo se hizo',
-    done: 'leída',
-    back: 'Mapa de misiones',
-    parts: { lead: 'Autor principal', co: 'Coautor', contributor: 'Colaborador' },
-    commits: (mine, total) =>
-      total === undefined ? `${mine} commits propios` : `${mine} de ${total} commits`,
-    decisions: 'Decisiones y descartes',
-  },
-  sheet: {
-    class: 'Clase',
-    guild: 'Clan',
-    stats: 'Descubierto por ti',
-    inventory: 'Herramientas',
-    languages: 'Lenguajes',
-    languagesNote: (n) => `Repos en los que he escrito cada uno, de ${n}.`,
-    trophies: 'Trofeos',
-    recruit: 'Reclutar',
-    github: 'GitHub',
-    quest: 'Busco un clan donde la búsqueda y el conocimiento sean la misión principal.',
-  },
-  ending: {
-    title: 'La ciudad duerme tranquila.',
-    stats: (towers, total, asked, questions, quests, all) =>
-      `${towers}/${total} torres · ${asked}/${questions} preguntas · ${quests}/${all} misiones`,
-  },
-  cv: {
-    title: 'Alejandro Tiscar — AI Engineer',
-    bullets: [
-      'Sistemas RAG en producción: búsqueda híbrida en pgvector, fusión por rango, ingesta incremental.',
-      'Asistentes con memoria a largo plazo, personalidad y barreras que se ejecutan fuera del modelo.',
-      'Decisiones respaldadas por evaluación: casos de reserva, recall@k, MRR, coste y latencia.',
-    ],
-    projects: 'Proyectos',
-    experience: 'Experiencia',
-    since: (date) => `The AI Business · AI Engineer · ${date} – hoy`,
-    location: 'España · abierto a trabajar en remoto y a mudarme',
-    spoken: 'Idiomas',
-    spokenList: 'Español (nativo) · Inglés (profesional) · Japonés (básico)',
-    code: 'Lenguajes de programación',
-    print: 'Imprimir o guardar como PDF',
-    stack: 'Stack',
-    close: 'Volver al juego',
-  },
-  footer: 'Embeddings reales, sin backend.',
-  source: 'Código',
-  fallback: 'Aquí no hay 3D, así que este es el mapa plano.',
 };
 
-const ja: Strings = {
-  hero: { name: 'Alejandro Tiscar', role: 'AIエンジニア', guild: 'The AI Business' },
-  meta: { title: 'Alejandro Tiscar — AIエンジニア · RAG・埋め込み・AIブレイン' },
-  skip: 'CVへスキップ',
-  title: {
-    tagline: '遊べるポートフォリオ',
-    start: 'はじめから',
-    confirm: 'セーブを けしますか? もういちど おす',
-    continue: 'つづきから',
-    sound: 'サウンド',
-    on: 'ON',
-    off: 'OFF',
-    language: 'ことば',
-    menu: 'メニュー',
-  },
-  tabs: {
-    map: 'マップ',
-    oracle: 'オラクル',
-    trials: 'バトル',
-    quests: 'クエスト',
-    hero: 'ゆうしゃ',
-  },
-  hints: {
-    map: 'ここは わたしの街。タワーは どれも わたしが知っていること。にたものの となりに たっている。タワーを クリックして 見つけよう。',
-    oracle: '何か きいてみよう。答えだけでなく、答えが見つかるまでが わかる。',
-    trials: '3体の守護者と ボスが 待っている。どのバトルも、検索システムを作るときの 判断だ。',
-    quests: 'わたしが作ったもの。クエストを ひらくと せいかが 見える。',
-    hero: 'これが わたし。気に入ったら、なかまに してほしい。',
-  },
-  level: 'LV',
-  ranks: ['たびびと', 'みならい', 'けんし', 'ろうにん', 'さむらい', 'せんせい', 'しょうぐん'],
-  toast: { xp: (n) => `+${n} XP`, levelUp: (rank) => `レベルアップ! ${rank}` },
-  clusters: {
-    rag: 'RAG',
-    embeddings: '埋め込み',
-    brains: 'AIブレイン',
-    eval: '評価',
-    projects: 'プロジェクト',
-    about: 'わたしについて',
-  },
-  map: {
-    regions: 'エリア',
-    unknown: '???',
-    undiscovered: 'みはっけん',
-    paths: 'ここからの とおり',
-    keys: '矢印キーで いどう · ',
-    drag: 'ドラッグで かいてん · タワーを クリック',
-  },
-  objectives: {
-    title: 'もくひょう',
-    explore: (n, goal) => `タワーを ${goal}つ 見つける (${Math.min(n, goal)}/${goal})`,
-    ask: 'オラクルに きく',
-    battle: 'バトルに かつ',
-    quest: 'クエストを ひらく',
-    boss: 'ハルシネーションを たおす',
-    train: 'しゅぎょうを ためす',
-    done: '完了',
-    recruit: 'ゆうしゃを なかまに する',
-    reset: 'はじめから',
-  },
-  oracle: {
-    title: 'オラクルに きく',
-    sources: '出典',
-    on: '出典あり',
-    off: '記憶だけ',
-    log: {
-      embed: (dims) => `しつもん → ${dims}個の数字`,
-      search: (v, k) => `意味: ${v}件 · キーワード: ${k}件`,
-      fuse: (n) => `2つのリストを統合 → 出典${n}件`,
-    },
-    ungrounded: '出典なし。このあとの話は ぜんぶ うそ。モデルは こうやって 話を つくります。',
-    speaker: 'オラクル',
-    liar: 'わざと つくった話(出典なし)',
-    train: 'しゅぎょう: 埋め込みで あそぶ',
-    search: {
-      label: 'わたしの知識を 検索',
-      placeholder: 'リランカー、メモリ、pgvector…',
-      go: '検索',
-      note: 'ここに 言語モデルは ありません。これは 検索の部分だけです。モデルが 答えるために 受けとる出典が これです。',
-      none: 'その言葉を ふくむタワーは ありません。ほかの言葉を ためそう。',
-      seed: 'ブラウザには 自由な文を 埋め込むモデルが ないので、キーワード検索の上位が ベクトルを 貸します。',
-    },
-    modes: {
-      label: '検索方法',
-      vector: '意味',
-      lexical: 'キーワード',
-      hybrid: '両方',
-    },
-    inside: {
-      title: 'しくみ',
-      fragment: '断片',
-      merged: '融合',
-      missing: (n) => `この方法では 答えが引用する出典のうち ${n}件を 見のがします。`,
-    },
-    evaluation: {
-      title: '評価(その場で実行)',
-      run: '今すぐ 実行',
-      note: (n) =>
-        `${n}ケース:8つの質問を 3言語で、各回答が引用する出典と くらべて採点。小さなセットで、「両方」が 通るまで 文章を 調整しました。テストが それを 保ちます。`,
-      recall: 'Recall@5',
-      mrr: 'MRR',
-      all: '全体',
-      code: 'テストを見る',
-    },
-  },
-  battle: {
-    back: 'バトル一覧',
-    hp: 'HP',
-    appears: (name) => `${name}が あらわれた!`,
-    prompt: 'どうする?',
-    fight: 'たたかう',
-    guard: 'ぼうぎょ',
-    teaItem: 'おちゃ',
-    run: 'にげる',
-    cancel: 'もどる',
-    moves: {
-      vector: 'ベクトル斬り',
-      keyword: '完全一致突き',
-      overlap: 'オーバーラップ斬り',
-      cite: '出典の一撃',
-    },
-    why: {
-      vector: '意味は 言葉のちがいを こえる。',
-      keyword: '正確な名前は そっくりさんを 見分ける。',
-      overlap: 'オーバーラップなら 何も 切れない。',
-      cite: '出典のない主張は くずれる。',
-    },
-    uses: (move) => `${move}!`,
-    weak: 'よく きいている!',
-    resist: 'あまり きいていない…',
-    stale: 'てきに 読まれていた。',
-    guards: 'みを まもっている。',
-    tea: (n) => `おちゃを のんだ。+${n} HP`,
-    enemyUses: (name, move) => `${name}の ${move}!`,
-    blocked: 'ふせいだ!',
-    counter: 'カウンター!',
-    charge: (name) => `${name}は ちからを ためている… ぼうぎょだ!`,
-    falls: (name) => `${name}を たおした!`,
-    enemyMoves: {
-      retriever: { normal: 'あいまいな答え', heavy: '検索結果なし' },
-      chunking: { normal: 'チョキン', heavy: 'フルシュレッド' },
-      closer: { normal: 'ものまね', heavy: 'にせのふたご' },
-      boss: { normal: 'つくり話', heavy: 'にせの引用' },
-    },
-    won: 'しょうり!',
-    lost: 'ぜんめつ…',
-    retry: 'もういちど たたかう',
-    loot: 'たからもの',
-    beaten: 'たおした',
-    locked: 'まず 3体の守護者を たおそう。',
-    weakTo: (move) => `じゃくてん: ${move}`,
-    scout: '街を たんさくして じゃくてんを さぐろう。',
-    resistWhy: {
-      retriever: 'まよえるクエリは 答えと 同じ言葉を もたない。',
-      chunking: '半分に 切れた出典は 何も しょうめいしない。',
-      closer: '意味で見ると ふたごは 同じに 見える。',
-      boss: 'オーバーラップを ふやしても うそを くりかえすだけ。',
-    },
-  },
-  enemies: {
-    retriever: 'まよえるクエリ',
-    chunking: 'シュレッダー',
-    closer: 'ミミック',
-    boss: 'ハルシネーション',
-  },
-  loot: {
-    retriever: '想起のコンパス',
-    chunking: '重なりのハサミ',
-    closer: 'コサインのレンズ',
-    boss: '出典の印',
-  },
-  boss: {
-    ending: 'ハルシネーションは ふういんされた。のこるは ひとつ。ゆうしゃを なかまに しよう。',
-  },
-  trials: {
-    reward: 'ほうしゅう',
-    learned: 'まなび',
-    names: {
-      retriever: 'リトリーバーになれ',
-      chunking: 'チャンキング研究所',
-      closer: 'ちかいか とおいか',
-    },
-    blurbs: {
-      retriever: '答えに たどりつけなかった クエリ。',
-      chunking: '見つけた文章を ぜんぶ 切りきざむ。',
-      closer: 'そっくりに見える ふたつの形。',
-      boss: '目は多いが、出典は ない。',
-    },
-    training: 'しゅぎょう',
-    trainingNote: '本物の埋め込みで遊ぶ ミニゲーム(じゆう)。',
-  },
-  retriever: {
-    intro: '検索で 上位に来る カードを 3枚 えらぼう。',
-    round: (n, total) => `ラウンド ${n}/${total}`,
-    check: 'こたえあわせ',
-    picked: (n) => `${n}/3`,
-    next: 'つぎへ',
-    again: 'もういちど',
-    score: (hits) => `${hits}/3 せいかい`,
-    total: (hits, max) => `ごうけい ${hits}/${max}`,
-    yours: 'あなた',
-    lesson:
-      '意味で探すと、共通の言葉は 無視される。あなたの予想と ランキングの ちがいこそ、評価が 測るものだ。',
-  },
-  chunking: {
-    intro: 'もくひょう: 先頭のチャンクに 答えが ぜんぶ入ること。',
-    size: 'チャンクの大きさ',
-    chars: '文字',
-    overlap: 'オーバーラップ',
-    question: 'しつもん',
-    chunks: (n) => `${n}チャンク`,
-    top: 'ヒット',
-    hasAnswer: '答えが ぜんぶ',
-    verdictOk: 'クリア! 先頭のチャンクに 答えが ある。',
-    verdictLow: (rank) => `おしい! 答えは そろっているが ${rank}位。`,
-    verdictSplit: '答えが 2つに 切れてしまった。',
-    context: (chars) => `${chars}文字 送信`,
-    lesson:
-      '小さいチャンクは 答えを切り、大きいチャンクは ノイズを増やし、オーバーラップは 切れ目を つなぐ。ちょうどいい大きさは、テストセットだけが 教えてくれる。',
-  },
-  closer: {
-    intro: '上の言葉に ちかいのは どっち?',
-    streak: 'れんぞく',
-    best: 'ベスト',
-    right: 'せいかい!',
-    wrong: 'ミス。',
-    next: 'つぎへ',
-    lesson:
-      'モデルに 辞書は わたしていない。使われ方から、この距離を まなんだ。しかも 2つの言語を いっぺんに。',
-  },
-  quests: {
-    main: 'メインクエスト',
-    side: 'サブクエスト',
-    codename: 'コードネーム',
-    loot: 'せいか',
-    items: 'どうぐ',
-    visit: 'ひらく',
-    locate: 'マップで見る',
-    details: 'つくりかた',
-    done: '既読',
-    back: 'クエストマップ',
-    parts: { lead: '主担当', co: '共同開発', contributor: '協力' },
-    commits: (mine, total) =>
-      total === undefined ? `自分のコミット ${mine}件` : `${total}件中 ${mine}件のコミット`,
-    decisions: '判断と 見送ったもの',
-  },
-  sheet: {
-    class: 'クラス',
-    guild: '一門',
-    stats: 'あなたが見つけたもの',
-    inventory: 'どうぐ',
-    languages: 'げんご',
-    languagesNote: (n) => `それぞれを書いたリポジトリの数(全${n}件)。`,
-    trophies: 'トロフィー',
-    recruit: 'なかまにする',
-    github: 'GitHub',
-    quest: '検索と知識が メインクエストの 一門を さがしています。',
-  },
-  ending: {
-    title: '街に しずけさが もどった。',
-    stats: (towers, total, asked, questions, quests, all) =>
-      `タワー ${towers}/${total} · しつもん ${asked}/${questions} · クエスト ${quests}/${all}`,
-  },
-  cv: {
-    title: 'Alejandro Tiscar — AIエンジニア',
-    bullets: [
-      'RAGシステムの本番運用: pgvectorでのハイブリッド検索、順位融合、差分取り込み。',
-      '長期記憶、ペルソナ、ガードレールを備えたアシスタント。ガードレールはモデルの外で動作。',
-      '評価に基づく意思決定: ホールドアウトのテストセット、recall@k、MRR、コスト、レイテンシ。',
-    ],
-    projects: 'プロジェクト',
-    experience: '職歴',
-    since: (date) => `The AI Business · AIエンジニア · ${date} 〜 現在`,
-    location: 'スペイン在住 · リモート勤務・転居 可',
-    spoken: '言語',
-    spokenList: 'スペイン語(母語)· 英語(ビジネス)· 日本語(初級)',
-    code: 'プログラミング言語',
-    print: '印刷 / PDFで保存',
-    stack: 'スタック',
-    close: 'ゲームにもどる',
-  },
-  footer: '本物の埋め込み、バックエンドなし。',
-  source: 'ソース',
-  fallback: 'ここでは 3Dが使えないので、平面のマップを 表示しています。',
-};
-
-export const strings: Record<Lang, Strings> = { en, es, ja };
-
-/** Sweetie 16 palette by GrafxKid. */
-export const PALETTE = {
-  night: '#1a1c2c',
-  plum: '#5d275d',
-  red: '#b13e53',
-  orange: '#ef7d57',
-  yellow: '#ffcd75',
-  lime: '#a7f070',
-  green: '#38b764',
-  teal: '#257179',
-  navy: '#29366f',
-  blue: '#3b5dc9',
-  sky: '#41a6f6',
-  cyan: '#73eff7',
-  white: '#f4f4f4',
-  silver: '#94b0c2',
-  slate: '#566c86',
-  ink: '#333c57',
-};
-
-export const CLUSTER_COLORS: Record<Cluster, string> = {
-  rag: PALETTE.yellow,
-  embeddings: PALETTE.cyan,
-  brains: PALETTE.orange,
-  eval: PALETTE.lime,
-  projects: PALETTE.sky,
-  about: PALETTE.white,
-};
-
-export const STACK = [
-  'TypeScript',
-  'Python',
-  'React',
-  'Next.js',
-  'Node',
-  'PostgreSQL',
-  'pgvector',
-  'Prisma',
-  'Supabase',
-  'Railway',
-];
-
-export const CONTACT = {
-  email: 'alejandrotiscarfelix@gmail.com',
-  github: 'https://github.com/Arennull',
-  repo: 'https://github.com/Arennull/Arennull.github.io',
-};
+export const strings: Record<Lang, Strings> = { en, es };

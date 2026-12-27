@@ -1,58 +1,82 @@
-import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
+import { useState } from 'react';
+import { useMediaQuery } from '../hooks';
 import { useI18n } from '../i18n';
-import { LANG_LABEL, nextLang } from '../i18n/routes';
-import { useGame } from './progress';
-import { useSound } from './sfx';
-import { Avatar } from './sprites';
+import { nextLang } from '../i18n/routes';
+import { Credits } from './Credits';
+import { useGame, useView } from './GameContext';
+import { MenuButton } from './Menu';
+import { SettingsPanel } from './SettingsPanel';
 
-export function Title({ onStart, onSkip }: { onStart: () => void; onSkip: () => void }) {
+type Screen = 'menu' | 'sure' | 'settings' | 'credits';
+
+export function Title() {
+  const game = useGame();
+  const { saved } = useView();
   const { t, lang, setLang } = useI18n();
-  const { xp, reset } = useGame();
-  const [sound, setSound] = useSound();
-  const menu = useRef<HTMLDivElement>(null);
-  // Starting over erases a saved game, so it takes a second press.
-  const [confirming, setConfirming] = useState(false);
-
-  useEffect(() => {
-    menu.current?.querySelector('button')?.focus();
-  }, []);
-
-  const onKeyDown = (e: KeyboardEvent) => {
-    if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
-    const buttons = [...(menu.current?.querySelectorAll('button') ?? [])];
-    const current = buttons.indexOf(document.activeElement as HTMLButtonElement);
-    const step = e.key === 'ArrowDown' ? 1 : -1;
-    buttons[(current + step + buttons.length) % buttons.length]?.focus();
-    e.preventDefault();
+  const [screen, setScreen] = useState<Screen>('menu');
+  /** Where one comes back from, to leave the light on it. */
+  const [from, setFrom] = useState<Screen>('menu');
+  const open = (next: Screen) => {
+    setScreen(next);
+    setFrom(next);
   };
+  const start = from === 'menu' || from === 'sure';
+  const onlyTouch = useMediaQuery('(hover: none) and (pointer: coarse)');
+  const back = () => setScreen('menu');
 
-  const option = (label: string, action: () => void) => (
-    <button type="button" onClick={action}>
-      <span className="cursor" aria-hidden>
-        ▶
-      </span>
-      {label}
-    </button>
-  );
-
+  if (screen === 'settings') return <SettingsPanel onBack={back} />;
+  if (screen === 'credits') return <Credits onBack={back} />;
   return (
-    <div className="title">
-      <Avatar size={96} />
-      <h1>{t.hero.name}</h1>
-      <p className="title-role">{t.hero.role}</p>
-      <p className="title-tag">{t.title.tagline}</p>
-      <div className="title-menu" ref={menu} onKeyDown={onKeyDown}>
-        {xp > 0 && option(t.title.continue, onStart)}
-        {option(confirming ? t.title.confirm : t.title.start, () => {
-          if (xp > 0 && !confirming) return setConfirming(true);
-          reset();
-          onStart();
-        })}
-        {option(`${t.title.sound}: ${sound ? t.title.on : t.title.off}`, () => setSound(!sound))}
-        {option(`${t.title.language}: ${LANG_LABEL[lang]}`, () => setLang(nextLang(lang)))}
-        {option(t.skip, onSkip)}
-      </div>
-      <small className="title-hint">↑ ↓ Enter</small>
-    </div>
+    <main className="title">
+      <header>
+        <h1>Arennull</h1>
+        <p>{t.title.tagline}</p>
+      </header>
+      {screen === 'sure' ? (
+        <nav
+          key="sure"
+          aria-label={t.title.sure}
+          onKeyDown={(e) => {
+            if (e.key === 'Escape') back();
+          }}
+        >
+          <p className="ask">{t.title.sure}</p>
+          <p className="note">{t.title.sureText}</p>
+          <MenuButton autoFocus sound="ui_back" onClick={back}>
+            {t.title.no}
+          </MenuButton>
+          <MenuButton onClick={() => game.newGame()}>{t.title.yes}</MenuButton>
+        </nav>
+      ) : (
+        <nav key="menu" aria-label="Arennull">
+          {saved === 'ok' && (
+            <MenuButton autoFocus={start} onClick={() => game.continue()}>
+              {t.title.continue}
+            </MenuButton>
+          )}
+          <MenuButton
+            autoFocus={start && saved !== 'ok'}
+            onClick={() => (saved === 'ok' ? open('sure') : game.newGame())}
+          >
+            {t.title.fresh}
+          </MenuButton>
+          <MenuButton autoFocus={from === 'settings'} onClick={() => open('settings')}>
+            {t.title.settings}
+          </MenuButton>
+          <MenuButton autoFocus={from === 'credits'} onClick={() => open('credits')}>
+            {t.title.credits}
+          </MenuButton>
+          <MenuButton lang={nextLang(lang)} onClick={() => setLang(nextLang(lang))}>
+            {t.title.language}
+          </MenuButton>
+          {(saved === 'damaged' || saved === 'newer') && (
+            <p className="note" role="status">
+              {t.title[saved]}
+            </p>
+          )}
+          {onlyTouch && <p className="note">{t.title.touch}</p>}
+        </nav>
+      )}
+    </main>
   );
 }

@@ -8,9 +8,8 @@ describe('language routes', () => {
     ['/es', 'es'],
     ['/es/', 'es'],
     ['/ES/', 'es'],
-    ['/jp', 'ja'],
-    ['/jp/', 'ja'],
-    ['/jp/index.html', 'ja'],
+
+    ['/es/index.html', 'es'],
     ['/anything-else', 'en'],
     ['/espresso', 'en'],
   ])('%s is %s', (path, lang) => {
@@ -22,6 +21,6 @@ describe('language routes', () => {
   });
 
   it('the switch goes through every language and returns', () => {
-    expect(LANGS.map(nextLang)).toEqual(['es', 'ja', 'en']);
+    expect(LANGS.map(nextLang)).toEqual(['es', 'en']);
   });
 });

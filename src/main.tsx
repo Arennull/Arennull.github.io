@@ -1,19 +1,15 @@
-import '@fontsource-variable/pixelify-sans';
-import '@fontsource-variable/jetbrains-mono';
-import '@fontsource/dotgothic16/japanese-400.css';
-import { StrictMode } from 'react';
+import '@fontsource/alegreya/400.css';
+import '@fontsource/alegreya/400-italic.css';
+import '@fontsource/alegreya/700.css';
+import '@fontsource/grenze-gotisch/500.css';
 import { createRoot } from 'react-dom/client';
-import App from './App';
 import { I18nProvider } from './i18n';
-import './styles.css';
-import { GameProvider } from './ui/progress';
+import './game.css';
+import { App } from './ui/App';
 
+// No StrictMode: it would raise the whole valley twice.
 createRoot(document.getElementById('root')!).render(
-  <StrictMode>
-    <I18nProvider>
-      <GameProvider>
-        <App />
-      </GameProvider>
-    </I18nProvider>
-  </StrictMode>,
+  <I18nProvider>
+    <App />
+  </I18nProvider>,
 );

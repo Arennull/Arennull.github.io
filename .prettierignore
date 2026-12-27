@@ -1,4 +1,6 @@
 dist
 node_modules
 package-lock.json
-src/data/brain.json
+.cache
+public/assets
+ARENNULL_MEDIEVAL_KIT

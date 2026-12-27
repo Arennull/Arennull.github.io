@@ -1,58 +1,75 @@
-# Portfolio de Alejandro Tiscar
+# Arennull
 
-Web personal publicada en <https://arennull.github.io>, planteada como un pequeño RPG: el mapa es una ciudad cyberpunk japonesa en 3D donde cada torre es un fragmento de conocimiento, colocado según sus embeddings reales. El visitante viaja de torre en torre, pregunta al Oráculo, gana combates y sube de nivel.
+Un videojuego medieval en 3D que se juega en el navegador. Este repositorio contiene su primer capítulo, _La baliza de Valdabruma_: entre 10 y 15 minutos, gratis, sin cuentas ni instalación.
 
-## Qué hay dentro
+La baliza de la colina lleva tres noches apagada. Su piedra tiene un guardián, y el guardián tiene un nombre que alguien grabó por partes a lo largo del camino. Se le puede vencer o se le puede llamar.
 
-- **Pantalla de título** con nueva partida, continuar, sonido e idioma.
-- **Mapa** (Three.js con React Three Fiber, renderizado en píxeles): ciudad generada por código, con rascacielos de ventanas encendidas, carteles de neón con kanji, autopista elevada, tráfico, coches voladores, torii y lluvia. Cada fragmento ocupa la parcela más cercana a la proyección UMAP de su embedding, es más alto cuantas más conexiones tiene y empieza apagado hasta que se descubre. El héroe va por las calles con las flechas del teclado o con clics. En móvil y equipos modestos la escena se aligera sola.
-- **Oráculo**: para cada pregunta se calcula en el navegador la búsqueda vectorial (coseno), la búsqueda por palabras (BM25) y su fusión por rango recíproco. Solo la redacción de la respuesta está escrita de antemano. También admite texto libre (sin modelo en el navegador: los mejores aciertos por palabras prestan sus vectores a la consulta), enseña por dentro la posición de cada fragmento en cada lista y ejecuta en vivo una evaluación de recall y MRR de la propia web.
-- **Combates** por turnos en un dojo, sin preguntas: el samurái elige entre cuatro técnicas (cada enemigo es débil a una), ponerse en guardia, beber té o huir. Tres guardianes y un jefe final, la Alucinación. Aparte hay un **entrenamiento** opcional con tres minijuegos sobre los embeddings reales («Sé el retriever», «Chunking lab» y «Más cerca o más lejos»).
-- **Misiones**: un mapa donde cada proyecto es un lugar en pixel art con su ficha (papel, resultados, herramientas, decisiones y cómo se hizo). **Héroe**: ficha, stack y contacto.
-- Progreso con XP, niveles, objetivos y trofeos, guardado en el navegador. Efectos de sonido y música de dojo en los combates, generados por código y apagados por defecto.
-- En tres idiomas, cada uno con su dirección: `/` (inglés), `/es/` (español) y `/jp/` (japonés). Sin backend y sin claves. Botón «Saltar al CV» para quien no quiera jugar.
+![La aldea de Valdabruma al atardecer](docs/game/evidence/village.jpg)
 
-## Cómo funciona
+## Jugar en local
 
-- Sin JavaScript se lee un resumen con proyectos y contacto; hay imagen para compartir, datos estructurados, `robots.txt`, `sitemap.xml` y página 404.
-
-```
-content/                 textos: fragmentos, preguntas, juegos y proyectos (en/es)
-scripts/build-brain.ts   vectoriza el contenido y escribe src/data/brain.json
-src/lib/                 lógica pura con tests: vectores, BM25, RRF, troceado, progreso, combate
-src/city/                escena 3D: trazado de la ciudad, decorado y torres
-src/games/               minijuegos de entrenamiento
-src/ui/                  título, HUD, menú, diálogo, combate, sprites y paneles del juego
-```
-
-Los embeddings se calculan una vez, al ejecutar `npm run build:brain`, con el modelo multilingüe `paraphrase-multilingual-MiniLM-L12-v2` (384 dimensiones). Los vectores se cuantizan a 8 bits y se guardan en `src/data/brain.json`, que está en el repositorio: ni la CI ni el navegador descargan el modelo.
-
-## Desarrollo
-
-Requiere Node 22 o superior (la versión fijada está en `.nvmrc`).
+Requiere Node 22 o superior (la versión fijada está en `.nvmrc`) y un navegador con WebGL2.
 
 ```bash
-npm install
+npm ci
 npm run dev
 ```
 
-| Comando                | Qué hace                                              |
-| ---------------------- | ----------------------------------------------------- |
-| `npm run dev`          | Servidor de desarrollo                                |
-| `npm run build`        | Typecheck y build de producción en `dist/`            |
-| `npm run lint`         | ESLint                                                |
-| `npm run typecheck`    | TypeScript sin emitir                                 |
-| `npm run test`         | Tests con Vitest                                      |
-| `npm run format:check` | Comprueba el formato con Prettier                     |
-| `npm run verify`       | lint + typecheck + test + build                       |
-| `npm run build:brain`  | Regenera `brain.json` (descarga el modelo la 1.ª vez) |
+El juego abre en `http://localhost:5173/` (inglés) y `http://localhost:5173/es/` (español).
 
-### Cambiar el contenido
+| Acción           | Teclado               | Ratón           | Mando             |
+| ---------------- | --------------------- | --------------- | ----------------- |
+| Moverse, correr  | WASD o flechas, Mayús |                 | Palanca izquierda |
+| Mirar            |                       | Mover           | Palanca derecha   |
+| Usar, hablar     | E                     |                 | A                 |
+| Atacar, bloquear | F, Q                  | Izquierdo, der. | X, LB             |
+| Esquivar         | Espacio               |                 | B                 |
+| Diario, pausa    | J, Esc                |                 | Select, Start     |
 
-1. Edita los archivos de `content/`.
-2. Ejecuta `npm run build:brain`.
-3. Ejecuta `npm run test`. Los tests comprueban que `brain.json` corresponde al contenido y que cada pregunta preparada recupera los fragmentos que cita su respuesta. Si alguno falla, `npx tsx scripts/inspect.ts` muestra en qué posición queda cada cita.
+Todas las teclas se pueden cambiar en los ajustes. La partida se guarda sola en el navegador.
+
+## Cómo está hecho
+
+TypeScript, Vite, Three.js 0.187 y React solo para menús y textos. Sin servidor, sin claves y sin peticiones a otros sitios.
+
+```
+content/          diálogos, lugares e inscripciones, en español e inglés
+src/game/         reglas puras con tests: misión, diálogo, duelo, guardado
+src/world/        terreno, caminos, obstáculos, movimiento, cámara y animación; sin Three.js
+src/stage/        lo que se ve: terreno, vegetación, agua, edificios, personajes, luz y posproceso
+src/engine/       teclado, ratón, mando, sonido y las letras propias de las inscripciones
+src/app/          el juego en marcha: estados, ajustes, guardado y ambiente sonoro
+src/ui/           menús, diario, diálogos e indicadores
+scripts/assets/   descarga, comprobación y preparación de los recursos libres
+e2e/              el capítulo jugado de principio a fin en un navegador de verdad
+docs/game/        decisiones, mediciones, pruebas y estado de la entrega
+```
+
+La simulación va a 60 pasos por segundo, separada de la imagen: se comporta igual a 30 que a 200 fotogramas.
+
+## Comandos
+
+| Comando                | Qué hace                                          |
+| ---------------------- | ------------------------------------------------- |
+| `npm run dev`          | Servidor de desarrollo                            |
+| `npm run build`        | Tipos y build de producción en `dist/`            |
+| `npm run lint`         | ESLint                                            |
+| `npm run typecheck`    | TypeScript sin emitir                             |
+| `npm run test`         | Tests de reglas con Vitest                        |
+| `npx playwright test`  | El capítulo entero en el navegador (con ventana)  |
+| `npm run format:check` | Formato con Prettier                              |
+| `npm run assets:fetch` | Descarga los originales libres y comprueba huella |
+
+Las pruebas de navegador usan la tarjeta gráfica y abren una ventana. La primera vez: `npx playwright install`.
+
+## Recursos y licencias
+
+Los modelos, animaciones, sonidos y música son de dominio público (CC0); las tipografías, OFL. No se ha comprado nada. El detalle, con autor, enlace, licencia y huella, está en [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) y `licenses/`. El puente, las ruinas, la baliza, el guardián, las casas montadas, el terreno, el agua y las inscripciones están hechos para este juego.
+
+## Versiones anteriores
+
+El repositorio fue antes un portfolio y un juego breve dibujado con letras. Cómo recuperarlos: [docs/game/BASELINE.md](docs/game/BASELINE.md).
 
 ## Despliegue
 
-Cada push a `main` ejecuta `.github/workflows/deploy.yml`, que compila y publica `dist/` en GitHub Pages. En los ajustes del repositorio, Pages debe tener como origen «GitHub Actions».
+Cada push a `main` ejecuta `.github/workflows/deploy.yml`, que publica `dist/` en GitHub Pages.
