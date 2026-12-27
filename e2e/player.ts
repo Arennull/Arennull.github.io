@@ -35,9 +35,11 @@ export class Player {
     return this.page.evaluate(() => window.__game!.probe());
   }
 
-  /** How many different colours there are on screen: a black picture has one. */
+  /** How many different colours the valley has, menus aside: a black picture has one. */
   async shades(): Promise<number> {
-    const png = (await this.page.screenshot()).toString('base64');
+    const style =
+      'body *:not(canvas) { visibility: hidden !important } canvas { visibility: visible !important }';
+    const png = (await this.page.screenshot({ style })).toString('base64');
     return this.page.evaluate(async (data) => {
       const picture = await createImageBitmap(await (await fetch(data)).blob());
       const canvas = document.createElement('canvas');

@@ -142,9 +142,9 @@ function bridgeheads(h: number, x: number, z: number): number {
   const along = Math.abs(z - BRIDGE[1]) - BRIDGE_HALF.length;
   const across = Math.abs(x - BRIDGE[0]);
   const share =
-    smoothstep(-2.5, -0.5, along) *
+    smoothstep(-1.5, 0, along) *
     (1 - smoothstep(1.5, 7, along)) *
-    (1 - smoothstep(BRIDGE_HALF.width + 0.4, 4.2, across));
+    (1 - smoothstep(BRIDGE_HALF.width, 4.2, across));
   return mix(h, 2.02, share);
 }
 

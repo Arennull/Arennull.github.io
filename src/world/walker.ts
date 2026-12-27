@@ -16,6 +16,8 @@ export const PACE = { walk: 1.65, jog: 3.9, sprint: 5.9 } as const;
 export const BODY = 0.34;
 /** A little less, for what is only touched. */
 const FITS = BODY - 0.02;
+/** The longest move that is made without looking at what is around. */
+const STRIDE = 0.025;
 /** Water up to here can be waded. */
 const WADE = -0.45;
 /** What can be climbed within the next half metre: a step or a slope, not a cliff. */
@@ -43,7 +45,6 @@ export function walk(me: Walker, wish: { x: number; z: number }, dt: number, on:
   me.vx += (wish.x - me.vx) * share;
   me.vz += (wish.z - me.vz) * share;
 
-  const from = { x: me.x, z: me.z };
   let edge = false;
   const go = (dx: number, dz: number): boolean => {
     const [x, z] = [me.x + dx, me.z + dz];
@@ -61,22 +62,27 @@ export function walk(me: Walker, wish: { x: number; z: number }, dt: number, on:
     [me.x, me.z] = [x, z];
     return true;
   };
-  const [dx, dz] = [me.vx * dt, me.vz * dt];
-  // Along what stops them, when they cannot go straight.
-  if ((dx || dz) && !go(dx, dz) && !go(dx, 0) && !go(0, dz)) me.vx = me.vz = 0;
-
   const { obstacles } = on;
   // By the height of each place and not by where it comes from: what was a step going up may be
   // a wall coming down, and the body would already be inside.
   const feet = (x: number, z: number) => Math.min(me.y, on.height(x, z));
   const fits = (x: number, z: number) => obstacles.free(x, z, FITS, feet(x, z));
-  const out = obstacles.push(me.x, me.z, BODY, feet(me.x, me.z));
-  // Never squeezed between two things: whoever goes in there would not come out.
-  if (fits(out.x, out.z) || !fits(from.x, from.z)) {
-    if (on.allowed(out.x, out.z)) [me.x, me.z] = [out.x, out.z];
-  } else {
-    [me.x, me.z] = [from.x, from.z];
-    me.vx = me.vz = 0;
+  // Little by little: in one go, whoever runs would jump over the neck of a dead end.
+  const parts = Math.max(1, Math.ceil((Math.hypot(me.vx, me.vz) * dt) / STRIDE));
+  for (let part = 0; part < parts; part++) {
+    const from = { x: me.x, z: me.z };
+    const [dx, dz] = [(me.vx * dt) / parts, (me.vz * dt) / parts];
+    // Along what stops them, when they cannot go straight.
+    if ((dx || dz) && !go(dx, dz) && !go(dx, 0) && !go(0, dz)) me.vx = me.vz = 0;
+
+    const out = obstacles.push(me.x, me.z, BODY, feet(me.x, me.z));
+    // Never squeezed between two things: whoever goes in there would not come out.
+    if (fits(out.x, out.z) || !fits(from.x, from.z)) {
+      if (on.allowed(out.x, out.z)) [me.x, me.z] = [out.x, out.z];
+    } else {
+      [me.x, me.z] = [from.x, from.z];
+      me.vx = me.vz = 0;
+    }
   }
 
   const speed = Math.hypot(me.vx, me.vz);
