@@ -19,7 +19,7 @@ interface I18n {
 
 const I18nContext = createContext<I18n | null>(null);
 
-/** The address decides the language: `/` is English, `/es/` Spanish, `/jp/` Japanese. */
+/** The address decides the language: `/` is English, `/es/` Spanish. */
 export function I18nProvider({ children }: { children: ReactNode }) {
   const [lang, setLangState] = useState<Lang>(() => langFromPath(location.pathname));
 

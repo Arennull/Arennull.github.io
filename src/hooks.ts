@@ -11,14 +11,6 @@ export function useMediaQuery(query: string): boolean {
   return matches;
 }
 
-export const useReducedMotion = () => useMediaQuery('(prefers-reduced-motion: reduce)');
-
-/** Phones and small machines get fewer trees, fewer particles and fewer frames. */
-export function useLowPower(): boolean {
-  const narrow = useMediaQuery('(max-width: 820px)');
-  return narrow || (navigator.hardwareConcurrency ?? 8) <= 4;
-}
-
 /** How soon and how near a click has to follow another to be the second half of a double one. */
 const DOUBLE = { ms: 400, px: 24 };
 

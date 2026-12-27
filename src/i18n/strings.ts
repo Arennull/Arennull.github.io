@@ -1,638 +1,457 @@
-import type { Part } from '../../content/project-facts';
-import type { PlaceId } from '../game/places';
+import type { Action, Mix, Quality } from '../app/settings';
+import type { EncounterChoice } from '../game/session';
+import type { Objective } from '../game/story';
 import type { Lang } from '../lib/types';
 
-const en = {
-  hero: { name: 'Alejandro Tiscar', role: 'AI Engineer' },
-  meta: { title: 'Verumbra — the portfolio of Alejandro Tiscar, AI Engineer' },
+export interface Strings {
+  meta: { title: string };
   title: {
-    tagline: 'The Ember and the Dragon',
-    play: 'Begin the tale',
-    resume: 'Continue the tale',
-    again: 'Start over',
-    sure: 'Erase the journey? Press again',
-    chronicle: 'Projects and CV',
-    language: 'Language',
-    sound: 'Sound',
-    on: 'on',
-    off: 'off',
-    loading: 'Drawing the valley…',
-    flat: 'Your browser cannot draw the valley, but the tale can still be told.',
-    credit: 'A game by Alejandro Tiscar, AI Engineer',
+    tagline: string;
+    continue: string;
+    fresh: string;
+    settings: string;
+    credits: string;
+    language: string;
+    sure: string;
+    sureText: string;
+    yes: string;
+    no: string;
+    damaged: string;
+    newer: string;
+    touch: string;
+  };
+  loading: string;
+  names: { mara: string; edric: string; sentinel: string };
+  act: Record<'talk' | 'rub' | 'loaf' | 'look' | 'sentinel' | 'stone' | 'altar', string>;
+  objective: Record<Objective, string>;
+  hint: Record<Objective, string>;
+  encounter: Record<EncounterChoice, string>;
+  naming: { title: string; help: string; back: string };
+  hud: {
+    health: string;
+    stamina: string;
+    bread: string;
+    goOn: string;
+    leave: string;
+    saved: string;
+    unsaved: string;
+    rubbed: string;
+    gotBread: string;
+    gotStone: string;
+    eaten: string;
+    fight: string;
+  };
+  journal: {
+    title: string;
+    quest: string;
+    rubbings: string;
+    noRubbing: string;
+    bag: string;
+    empty: string;
+    bread: string;
+    breadText: string;
+    stone: string;
+    stoneText: string;
+    map: string;
+    you: string;
+    close: string;
+    places: {
+      village: string;
+      workshop: string;
+      bridge: string;
+      grove: string;
+      lookout: string;
+      hill: string;
+    };
+  };
+  pause: { title: string; resume: string; settings: string; controls: string; quit: string };
+  settings: {
+    title: string;
+    quality: string;
+    auto: string;
+    qualities: Record<Quality, string>;
+    sound: string;
+    mixes: Record<Mix, string>;
+    muted: string;
+    comfort: string;
+    sensitivity: string;
+    invertY: string;
+    shake: string;
+    calm: string;
+    textSize: string;
+    keys: string;
+    press: string;
+    reset: string;
+    actions: Record<Action, string>;
+    mouse: string;
+    back: string;
+  };
+  credits: {
+    title: string;
+    made: string;
+    models: string;
+    sound: string;
+    music: string;
+    engine: string;
+    fonts: string;
+    back: string;
+  };
+  end: {
+    title: string;
+    named: string;
+    broken: string;
+    time: string;
+    stones: string;
+    stay: string;
+    menu: string;
+  };
+  error: { title: string; webgl: string; load: string; lost: string; retry: string };
+}
+
+const en: Strings = {
+  meta: { title: 'Arennull' },
+  title: {
+    tagline: 'The beacon of Valdabruma',
+    continue: 'Continue',
+    fresh: 'New game',
+    settings: 'Settings',
+    credits: 'Credits',
+    language: 'Español',
+    sure: 'Start again?',
+    sureText: 'Your current journey will be written over.',
+    yes: 'Start again',
+    no: 'Keep it',
+    damaged:
+      'Your saved journey could not be read. It has been kept aside, and you can start a new one.',
+    newer: 'Your saved journey comes from a newer version of the game. It has been kept aside.',
+    touch: 'This journey needs a keyboard or a gamepad.',
   },
-  maker: {
-    title: 'Who are you?',
-    again: 'Your knight',
-    name: 'Name',
-    random: 'Surprise me',
-    helm: 'Helm',
-    weapon: 'Weapon',
-    metal: 'Armour',
-    color: 'Cape',
-    emblem: 'Emblem',
-    oath: 'Your oath',
-    begin: 'Let the tale begin',
-    save: 'Back to the road',
-    left: 'Turn left',
-    right: 'Turn right',
-    level: (n: number) => `Level ${n}`,
-    up: (n: number, rank: string) => `You reach level ${n}: ${rank}.`,
-    burns: 'Your weapon burns now.',
+  loading: 'The mist is lifting',
+  names: { mara: 'Mara', edric: 'Edric', sentinel: 'The guardian' },
+  act: {
+    talk: 'Talk to',
+    rub: 'Rub the inscription',
+    loaf: 'Take the bread',
+    look: 'Look',
+    sentinel: 'Approach the guardian',
+    stone: 'Take the signal stone',
+    altar: 'Set the stone',
+  },
+  objective: {
+    find_mara: 'Go down to the village',
+    see_edric: 'Speak to Edric, the stonecutter',
+    learn_name: 'Find the three parts of the name',
+    face_sentinel: 'Climb to the hill of the beacon',
+    take_stone: 'Take the signal stone',
+    light_beacon: 'Carry the stone to the altar',
+    return_to_mara: 'Go back to Mara',
+    explore: 'The valley is yours',
+  },
+  hint: {
+    find_mara: 'The road goes down through the houses. Someone keeps the bridge.',
+    see_edric: 'The workshop with the lantern, east of the well. Follow the hammer.',
+    learn_name:
+      'At the foot of the bridge; in the grove, to the west; at the lookout, to the east.',
+    face_sentinel: 'Past the bridge, the road climbs north. He may be fought, too.',
+    take_stone: 'It lies before the guardian.',
+    light_beacon: 'The altar is at the far side of the cloister.',
+    return_to_mara: 'She waits by the bridge.',
+    explore: 'There is no hurry any more.',
+  },
+  encounter: {
+    name: 'Call him by his name',
+    force: 'Take the stone by force',
+    leave: 'Step back',
+  },
+  naming: {
+    title: 'Say his name',
+    help: 'The verses tell the order.',
+    back: 'Stay silent',
   },
   hud: {
-    menu: 'Title',
-    map: 'Map',
-    chronicle: 'Projects and CV',
-    letters: 'Letters of the name',
-    missing: 'missing',
-    take: 'Take me there',
-    metres: (n: number) => `${n} m`,
-    keys: 'WASD or arrows to walk · click to go there · drag to look around',
-    touch: 'Tap to walk · drag to look around',
-    here: 'You are here',
-  },
-  goals: {
-    village: 'There is a lit window in the village',
-    forest: 'Something without a name calls in the forest',
-    archive: 'Someone still reads under the mountain',
-    tower: 'A pair of scales creaks in the wind',
-    golems: 'Something heavy sleeps in the citadel',
-    forge: 'The forge still smokes',
-    summit: 'Climb to the great beacon',
-    hall: 'The Hall of Deeds has company',
-  } satisfies Record<PlaceId, string>,
-  places: {
-    village: 'The village',
-    hall: 'Hall of Deeds',
-    summit: 'The great beacon',
-  },
-  enter: {
-    village: 'Talk to Oswin',
-    forest: 'Listen to the echoes',
-    archive: 'Go into the Archive',
-    tower: 'Go up to the scales',
-    golems: 'Wake Seven',
-    forge: 'Pick up the hammer',
-    summit: 'Climb to the beacon',
-    hall: 'Read the stones',
-  } satisfies Record<PlaceId, string>,
-  locked: (n: number) =>
-    n === 1 ? 'One more fire and you can climb.' : `${n} more fires and you can climb.`,
-  map: {
-    title: 'Map of Verumbra',
-    note: 'Pick a place and you are there.',
-    shut: 'Nothing is locked but the summit.',
-    lit: 'lit',
-    dark: 'dark',
-    close: 'Close',
-  },
-  talk: {
-    next: 'Next',
-    skip: 'Skip',
+    health: 'Health',
+    stamina: 'Stamina',
+    bread: 'Bread',
+    goOn: 'Go on',
     leave: 'Leave',
-    back: 'Back to the valley',
+    saved: 'Journey saved',
+    unsaved: 'Your browser does not let the game save',
+    rubbed: 'A new rubbing in your journal',
+    gotBread: 'Bread for the road',
+    gotStone: 'The signal stone',
+    eaten: 'You feel better',
+    fight: 'attack · block · dodge',
   },
-  found: {
-    letter: (letter: string) => `The fire shows a letter: ${letter}`,
-    real: 'Outside the tale',
-    see: 'See the projects',
-    go: 'Back to the road',
-  },
-  forest: {
-    help: 'Pick two words. Their real vectors decide how close they land.',
-    cast: 'Burn them',
-    memory: 'What it remembers',
-    closeness: 'closeness',
-    used: 'Already burnt',
-    verdicts: [
-      'Far away. They fall into the dark.',
-      'It stirs. Something rings a bell.',
-      'Close. It almost has it.',
-    ],
-    hint: (word: string) => `Try with “${word}”. I don’t know why. It smells right.`,
-    next: 'The next echo',
-  },
-  archive: {
-    voice: 'The Voice answers first',
-    pick: 'Which pages would back up a true answer?',
-    give: 'Give them to Ilse',
-    wrong: 'This page speaks of something else.',
-    missing: 'All good, but a page is missing.',
-    answer: 'What the pages do say',
-    next: 'Another question',
-    ask: 'Ask the Archive',
-    placeholder: 'reranker, memory, pgvector…',
-    search: 'Search',
-    found: 'The closest pages',
-    sources: 'The pages it stands on',
-    unknown: 'I don’t know. No page speaks of that.',
-  },
-  tower: {
-    recall: 'sources found',
-    declare: 'Name the keeper',
-    more: 'Weigh them with more cases',
-    cases: (n: number) => `${n} cases`,
-    let: 'Let him through',
-    weigh: 'Weigh him too',
-    choose: 'Who keeps the Archive?',
-  },
-  golems: {
-    help: 'Give it the steps in order. It will do exactly that.',
-    orders: 'Orders',
-    empty: 'empty',
-    go: 'Do it',
-    clear: 'Clear',
-    next: 'Another task',
-  },
-  forge: {
-    help: 'Strike when the mark is in the glowing part.',
-    calmHelp: 'Pump the bellows until it glows, then strike.',
-    strike: 'Strike',
-    bellows: 'Pump the bellows',
-    heats: ['Cold', 'Warm', 'Glowing', 'Burnt'],
-    done: 'done',
-  },
-  boss: {
-    claim: 'The Voice says',
-    truth: 'It is true',
-    lie: 'It is a lie',
-    right: 'You saw through it.',
-    wrong: 'It fooled you. It will come back.',
-    light: 'Light of the ember',
-    rest: 'The ember goes out for a second. Then it catches again.',
-    ask: 'Ask it',
-    speak: 'Say its name',
-    chooses: 'What is its name?',
-  },
-  ending: {
-    contact: 'Write to me',
-    github: 'GitHub',
-    chronicle: 'Projects and CV',
-    stay: 'Keep walking the valley',
-  },
-  chronicle: {
-    title: 'The chronicle',
-    works: 'Works',
-    cv: 'CV',
+  journal: {
+    title: 'Journal',
+    quest: 'The beacon of Valdabruma',
+    rubbings: 'Rubbings',
+    noRubbing: 'Blank paper',
+    bag: 'Bag',
+    empty: 'Paper, charcoal and a sword.',
+    bread: 'Bread',
+    breadText: 'Restores some health.',
+    stone: 'Signal stone',
+    stoneText: 'Cold, and lit from within.',
+    map: 'Map',
+    you: 'You',
     close: 'Close',
-    open: 'Open the site',
-    results: 'Results',
-    tools: 'Tools',
+    places: {
+      village: 'Valdabruma',
+      workshop: 'Workshop',
+      bridge: 'Bridge',
+      grove: 'Grove',
+      lookout: 'Lookout',
+      hill: 'Beacon',
+    },
   },
-  projects: {
-    parts: { lead: 'Main author', co: 'Co-author', contributor: 'Contributor' } satisfies Record<
-      Part,
-      string
-    >,
-    commits: (mine: number, total?: number) =>
-      total === undefined ? `${mine} commits of my own` : `${mine} of ${total} commits`,
-    decisions: 'Decisions and what was turned down',
+  pause: {
+    title: 'A halt on the road',
+    resume: 'Go on',
+    settings: 'Settings',
+    controls: 'Controls',
+    quit: 'Save and leave',
   },
-  cv: {
-    title: 'Alejandro Tiscar — AI Engineer',
-    bullets: [
-      'RAG systems in production: hybrid search on pgvector, rank fusion, incremental ingestion.',
-      'Assistants with long-term memory, persona and guardrails that run outside the model.',
-      'Decisions backed by evaluation: held-out test sets, recall@k, MRR, cost and latency.',
-    ],
-    projects: 'Projects',
-    experience: 'Experience',
-    since: (date: string) => `The AI Business · AI Engineer · ${date} – today`,
-    seeking:
-      'I am looking for an AI engineering role where retrieval, knowledge bases and assistants are the product, not an add-on.',
-    location: 'Spain · open to remote work and to relocating',
-    spoken: 'Languages',
-    spokenList: 'Spanish (native) · English (professional) · Japanese (basic)',
-    code: 'Programming languages',
-    languagesNote: (n: number) => `Repos where I have written each one, out of ${n}.`,
-    print: 'Print or save as PDF',
-    stack: 'Stack',
+  settings: {
+    title: 'Settings',
+    quality: 'Image',
+    auto: 'Automatic',
+    qualities: { low: 'Light', normal: 'Normal', high: 'High' },
+    sound: 'Sound',
+    mixes: {
+      master: 'Overall',
+      music: 'Music',
+      ambience: 'Surroundings',
+      effects: 'Effects',
+      interface: 'Interface',
+    },
+    muted: 'Silence everything',
+    comfort: 'Comfort',
+    sensitivity: 'Camera speed',
+    invertY: 'Invert vertical camera',
+    shake: 'Camera shake',
+    calm: 'Less motion and fewer flashes',
+    textSize: 'Text size',
+    keys: 'Keys',
+    press: 'Press a key…',
+    reset: 'Usual keys',
+    actions: {
+      forward: 'Forwards',
+      back: 'Backwards',
+      left: 'Left',
+      right: 'Right',
+      run: 'Run',
+      interact: 'Use, talk',
+      attack: 'Attack',
+      block: 'Block',
+      dodge: 'Dodge',
+      eat: 'Eat bread',
+      journal: 'Journal',
+    },
+    mouse:
+      'Mouse: look around. Left button attacks, right button blocks, the wheel moves the camera closer. A gamepad works too.',
+    back: 'Back',
+  },
+  credits: {
+    title: 'Credits',
+    made: 'A game by Arennull',
+    models: 'Village, nature, objects, characters and animations: Quaternius (CC0)',
+    sound: 'Sounds: Joseph Sardin, BigSoundBank (CC0) · Kenney (CC0)',
+    music: 'Music: RandomMind (CC0)',
+    engine: 'Engine',
+    fonts:
+      'Typefaces: Alegreya, Juan Pablo del Peral · Grenze Gotisch, Renata Polastri and Omnibus-Type (OFL)',
+    back: 'Back',
+  },
+  end: {
+    title: 'The light came back',
+    named: 'Orthavel stands beside the beacon, and he knows for whom.',
+    broken: 'The beacon burns alone. The village will take turns watching over it.',
+    time: 'Time on the road',
+    stones: 'Rubbings',
+    stay: 'Stay in the valley',
+    menu: 'To the title',
+  },
+  error: {
+    title: 'The mist does not lift',
+    webgl:
+      'This browser cannot draw the valley. The game needs WebGL 2: try another browser, or turn on hardware acceleration.',
+    load: 'Something could not be loaded. Check your connection and try again.',
+    lost: 'The graphics card stopped answering. Your journey is saved.',
+    retry: 'Try again',
   },
 };
-
-export type Strings = typeof en;
 
 const es: Strings = {
-  hero: { name: 'Alejandro Tiscar', role: 'AI Engineer' },
-  meta: { title: 'Verumbra — el portfolio de Alejandro Tiscar, AI Engineer' },
+  meta: { title: 'Arennull' },
   title: {
-    tagline: 'La brasa y el dragón',
-    play: 'Empezar el cuento',
-    resume: 'Seguir el cuento',
-    again: 'Empezar de nuevo',
-    sure: '¿Borrar el viaje? Pulsa otra vez',
-    chronicle: 'Proyectos y CV',
-    language: 'Idioma',
-    sound: 'Sonido',
-    on: 'sí',
-    off: 'no',
-    loading: 'Dibujando el valle…',
-    flat: 'Tu navegador no puede dibujar el valle, pero el cuento se puede contar igual.',
-    credit: 'Un juego de Alejandro Tiscar, AI Engineer',
+    tagline: 'La baliza de Valdabruma',
+    continue: 'Continuar',
+    fresh: 'Nueva partida',
+    settings: 'Ajustes',
+    credits: 'Créditos',
+    language: 'English',
+    sure: '¿Empezar de nuevo?',
+    sureText: 'Se escribirá encima de tu viaje actual.',
+    yes: 'Empezar de nuevo',
+    no: 'Conservarlo',
+    damaged: 'Tu viaje guardado no se puede leer. Se ha apartado una copia y puedes empezar otro.',
+    newer: 'Tu viaje guardado es de una versión más nueva del juego. Se ha apartado una copia.',
+    touch: 'Este viaje necesita teclado o mando.',
   },
-  maker: {
-    title: '¿Quién eres?',
-    again: 'Tu caballero',
-    name: 'Nombre',
-    random: 'Al azar',
-    helm: 'Yelmo',
-    weapon: 'Arma',
-    metal: 'Armadura',
-    color: 'Capa',
-    emblem: 'Emblema',
-    oath: 'Tu juramento',
-    begin: 'Que empiece el cuento',
-    save: 'Volver al camino',
-    left: 'Girar a la izquierda',
-    right: 'Girar a la derecha',
-    level: (n) => `Nivel ${n}`,
-    up: (n, rank) => `Subes al nivel ${n}: ${rank}.`,
-    burns: 'Tu arma ya arde.',
+  loading: 'Se levanta la bruma',
+  names: { mara: 'Mara', edric: 'Edric', sentinel: 'El guardián' },
+  act: {
+    talk: 'Hablar con',
+    rub: 'Calcar la inscripción',
+    loaf: 'Coger el pan',
+    look: 'Mirar',
+    sentinel: 'Acercarte al guardián',
+    stone: 'Coger la piedra de señal',
+    altar: 'Colocar la piedra',
+  },
+  objective: {
+    find_mara: 'Baja a la aldea',
+    see_edric: 'Habla con Edric, el cantero',
+    learn_name: 'Busca las tres partes del nombre',
+    face_sentinel: 'Sube a la colina de la baliza',
+    take_stone: 'Coge la piedra de señal',
+    light_beacon: 'Lleva la piedra al altar',
+    return_to_mara: 'Vuelve con Mara',
+    explore: 'El valle es tuyo',
+  },
+  hint: {
+    find_mara: 'El camino baja entre las casas. Alguien guarda el puente.',
+    see_edric: 'El taller del farol, a levante del pozo. Sigue el martillo.',
+    learn_name: 'Al pie del puente; en la arboleda, a poniente; en el mirador, a levante.',
+    face_sentinel: 'Pasado el puente, el camino sube al norte. También se le puede pelear.',
+    take_stone: 'Está delante del guardián.',
+    light_beacon: 'El altar está al fondo del claustro.',
+    return_to_mara: 'Espera junto al puente.',
+    explore: 'Ya no hay prisa.',
+  },
+  encounter: {
+    name: 'Llamarlo por su nombre',
+    force: 'Tomar la piedra por la fuerza',
+    leave: 'Dar un paso atrás',
+  },
+  naming: {
+    title: 'Di su nombre',
+    help: 'Los versos dicen el orden.',
+    back: 'Callar',
   },
   hud: {
-    menu: 'Portada',
+    health: 'Salud',
+    stamina: 'Aliento',
+    bread: 'Pan',
+    goOn: 'Seguir',
+    leave: 'Irse',
+    saved: 'Viaje guardado',
+    unsaved: 'Tu navegador no deja guardar la partida',
+    rubbed: 'Un calco nuevo en tu diario',
+    gotBread: 'Pan para el camino',
+    gotStone: 'La piedra de señal',
+    eaten: 'Te sientes mejor',
+    fight: 'atacar · bloquear · esquivar',
+  },
+  journal: {
+    title: 'Diario',
+    quest: 'La baliza de Valdabruma',
+    rubbings: 'Calcos',
+    noRubbing: 'Papel en blanco',
+    bag: 'Bolsa',
+    empty: 'Papel, carbón y una espada.',
+    bread: 'Pan',
+    breadText: 'Devuelve algo de salud.',
+    stone: 'Piedra de señal',
+    stoneText: 'Fría, y encendida por dentro.',
     map: 'Mapa',
-    chronicle: 'Proyectos y CV',
-    letters: 'Letras del nombre',
-    missing: 'falta',
-    take: 'Llévame allí',
-    metres: (n) => `${n} m`,
-    keys: 'WASD o flechas para andar · clic para ir allí · arrastra para mirar',
-    touch: 'Toca para andar · arrastra para mirar',
-    here: 'Estás aquí',
-  },
-  goals: {
-    village: 'Hay una ventana encendida en la aldea',
-    forest: 'Algo sin nombre llama en el bosque',
-    archive: 'Alguien sigue leyendo bajo la montaña',
-    tower: 'Una balanza chirría con el viento',
-    golems: 'Algo pesado duerme en la ciudadela',
-    forge: 'La forja todavía echa humo',
-    summit: 'Sube a la gran almenara',
-    hall: 'El Salón de las Gestas tiene compañía',
-  },
-  places: {
-    village: 'La aldea',
-    hall: 'Salón de las Gestas',
-    summit: 'La gran almenara',
-  },
-  enter: {
-    village: 'Hablar con Oswin',
-    forest: 'Escuchar los ecos',
-    archive: 'Entrar en el Archivo',
-    tower: 'Subir a la balanza',
-    golems: 'Despertar a Siete',
-    forge: 'Coger el martillo',
-    summit: 'Subir a la almenara',
-    hall: 'Leer las piedras',
-  },
-  locked: (n) => (n === 1 ? 'Un fuego más y podrás subir.' : `${n} fuegos más y podrás subir.`),
-  map: {
-    title: 'Mapa de Verumbra',
-    note: 'Elige un sitio y estarás allí.',
-    shut: 'Solo la cima está cerrada.',
-    lit: 'encendido',
-    dark: 'a oscuras',
+    you: 'Tú',
     close: 'Cerrar',
+    places: {
+      village: 'Valdabruma',
+      workshop: 'Taller',
+      bridge: 'Puente',
+      grove: 'Arboleda',
+      lookout: 'Mirador',
+      hill: 'Baliza',
+    },
   },
-  talk: {
-    next: 'Seguir',
-    skip: 'Saltar',
-    leave: 'Salir',
-    back: 'Volver al valle',
+  pause: {
+    title: 'Un alto en el camino',
+    resume: 'Seguir',
+    settings: 'Ajustes',
+    controls: 'Controles',
+    quit: 'Guardar y salir',
   },
-  found: {
-    letter: (letter) => `El fuego enseña una letra: ${letter}`,
-    real: 'Fuera del cuento',
-    see: 'Ver los proyectos',
-    go: 'Volver al camino',
+  settings: {
+    title: 'Ajustes',
+    quality: 'Imagen',
+    auto: 'Automática',
+    qualities: { low: 'Ligera', normal: 'Normal', high: 'Alta' },
+    sound: 'Sonido',
+    mixes: {
+      master: 'General',
+      music: 'Música',
+      ambience: 'Entorno',
+      effects: 'Efectos',
+      interface: 'Interfaz',
+    },
+    muted: 'Silenciarlo todo',
+    comfort: 'Comodidad',
+    sensitivity: 'Velocidad de la cámara',
+    invertY: 'Invertir la cámara en vertical',
+    shake: 'Temblor de cámara',
+    calm: 'Menos movimiento y destellos',
+    textSize: 'Tamaño del texto',
+    keys: 'Teclas',
+    press: 'Pulsa una tecla…',
+    reset: 'Teclas de siempre',
+    actions: {
+      forward: 'Adelante',
+      back: 'Atrás',
+      left: 'Izquierda',
+      right: 'Derecha',
+      run: 'Correr',
+      interact: 'Usar, hablar',
+      attack: 'Atacar',
+      block: 'Bloquear',
+      dodge: 'Esquivar',
+      eat: 'Comer pan',
+      journal: 'Diario',
+    },
+    mouse:
+      'Ratón: mirar alrededor. El botón izquierdo ataca, el derecho bloquea y la rueda acerca la cámara. También funciona un mando.',
+    back: 'Volver',
   },
-  forest: {
-    help: 'Elige dos palabras. Sus vectores reales deciden cómo de cerca caen.',
-    cast: 'Quemarlas',
-    memory: 'Lo que recuerda',
-    closeness: 'cercanía',
-    used: 'Ya quemadas',
-    verdicts: [
-      'Lejos. Se pierden en lo oscuro.',
-      'Se ha movido. Algo le suena.',
-      'Cerca. Casi lo tiene.',
-    ],
-    hint: (word) => `Prueba con «${word}». No sé por qué. Huele bien.`,
-    next: 'El siguiente eco',
+  credits: {
+    title: 'Créditos',
+    made: 'Un juego de Arennull',
+    models: 'Aldea, naturaleza, objetos, personajes y animaciones: Quaternius (CC0)',
+    sound: 'Sonidos: Joseph Sardin, BigSoundBank (CC0) · Kenney (CC0)',
+    music: 'Música: RandomMind (CC0)',
+    engine: 'Motor',
+    fonts:
+      'Tipografías: Alegreya, Juan Pablo del Peral · Grenze Gotisch, Renata Polastri y Omnibus-Type (OFL)',
+    back: 'Volver',
   },
-  archive: {
-    voice: 'La Voz contesta antes',
-    pick: '¿Qué páginas respaldarían una respuesta cierta?',
-    give: 'Dárselas a Ilse',
-    wrong: 'Esta página habla de otra cosa.',
-    missing: 'Todas valen, pero falta una página.',
-    answer: 'Lo que sí dicen las páginas',
-    next: 'Otra pregunta',
-    ask: 'Preguntar al Archivo',
-    placeholder: 'reranker, memoria, pgvector…',
-    search: 'Buscar',
-    found: 'Las páginas más cercanas',
-    sources: 'Las páginas que lo respaldan',
-    unknown: 'No lo sé. Ninguna página habla de eso.',
+  end: {
+    title: 'La luz ha vuelto',
+    named: 'Orthavel sigue en pie junto a la baliza, y sabe para quién.',
+    broken: 'La baliza arde sola. La aldea se turnará para velarla.',
+    time: 'Tiempo de camino',
+    stones: 'Calcos',
+    stay: 'Quedarte en el valle',
+    menu: 'Al título',
   },
-  tower: {
-    recall: 'fuentes encontradas',
-    declare: 'Nombrar a quien guarda',
-    more: 'Pesar con más casos',
-    cases: (n) => `${n} casos`,
-    let: 'Dejarlo pasar',
-    weigh: 'Pesarlo también',
-    choose: '¿Quién guarda el Archivo?',
-  },
-  golems: {
-    help: 'Dale los pasos en orden. Hará exactamente eso.',
-    orders: 'Órdenes',
-    empty: 'vacío',
-    go: 'Hazlo',
-    clear: 'Borrar',
-    next: 'Otra tarea',
-  },
-  forge: {
-    help: 'Pega cuando la marca esté en la zona al rojo.',
-    calmHelp: 'Dale al fuelle hasta que esté al rojo y pega.',
-    strike: 'Golpear',
-    bellows: 'Dar al fuelle',
-    heats: ['Frío', 'Templado', 'Al rojo', 'Quemado'],
-    done: 'hecho',
-  },
-  boss: {
-    claim: 'La Voz dice',
-    truth: 'Es verdad',
-    lie: 'Es mentira',
-    right: 'La has calado.',
-    wrong: 'Te ha engañado. Volverá a decirlo.',
-    light: 'Luz de la brasa',
-    rest: 'La brasa se apaga un segundo. Luego vuelve a prender.',
-    ask: 'Pregúntale',
-    speak: 'Decir su nombre',
-    chooses: '¿Cómo se llama?',
-  },
-  ending: {
-    contact: 'Escríbeme',
-    github: 'GitHub',
-    chronicle: 'Proyectos y CV',
-    stay: 'Seguir paseando por el valle',
-  },
-  chronicle: {
-    title: 'La crónica',
-    works: 'Obras',
-    cv: 'CV',
-    close: 'Cerrar',
-    open: 'Abrir la web',
-    results: 'Resultados',
-    tools: 'Herramientas',
-  },
-  projects: {
-    parts: { lead: 'Autor principal', co: 'Coautor', contributor: 'Colaborador' },
-    commits: (mine, total) =>
-      total === undefined ? `${mine} commits propios` : `${mine} de ${total} commits`,
-    decisions: 'Decisiones y descartes',
-  },
-  cv: {
-    title: 'Alejandro Tiscar — AI Engineer',
-    bullets: [
-      'Sistemas RAG en producción: búsqueda híbrida en pgvector, fusión por rango, ingesta incremental.',
-      'Asistentes con memoria a largo plazo, personalidad y barreras que se ejecutan fuera del modelo.',
-      'Decisiones respaldadas por evaluación: casos de reserva, recall@k, MRR, coste y latencia.',
-    ],
-    projects: 'Proyectos',
-    experience: 'Experiencia',
-    since: (date) => `The AI Business · AI Engineer · ${date} – hoy`,
-    seeking:
-      'Busco un puesto de ingeniero de IA donde la recuperación, las bases de conocimiento y los asistentes sean el producto y no un añadido.',
-    location: 'España · abierto a trabajar en remoto y a mudarme',
-    spoken: 'Idiomas',
-    spokenList: 'Español (nativo) · Inglés (profesional) · Japonés (básico)',
-    code: 'Lenguajes de programación',
-    languagesNote: (n) => `Repos en los que he escrito cada uno, de ${n}.`,
-    print: 'Imprimir o guardar como PDF',
-    stack: 'Stack',
+  error: {
+    title: 'La bruma no se levanta',
+    webgl:
+      'Este navegador no puede dibujar el valle. El juego necesita WebGL 2: prueba con otro navegador o activa la aceleración por hardware.',
+    load: 'No se ha podido cargar algo. Revisa la conexión y vuelve a intentarlo.',
+    lost: 'La tarjeta gráfica ha dejado de responder. Tu viaje está guardado.',
+    retry: 'Volver a intentarlo',
   },
 };
 
-const ja: Strings = {
-  hero: { name: 'Alejandro Tiscar', role: 'AIエンジニア' },
-  meta: { title: 'Verumbra — Alejandro Tiscar(AIエンジニア)のポートフォリオ' },
-  title: {
-    tagline: '熾火と竜',
-    play: '物語をはじめる',
-    resume: '物語をつづける',
-    again: '最初から',
-    sure: '旅の記録を消しますか? もう一度押す',
-    chronicle: 'プロジェクトと履歴書',
-    language: '言語',
-    sound: 'サウンド',
-    on: 'オン',
-    off: 'オフ',
-    loading: '谷を描いています…',
-    flat: 'このブラウザでは谷を描けませんが、物語は語れます。',
-    credit: 'Alejandro Tiscar(AIエンジニア)のゲーム',
-  },
-  maker: {
-    title: 'きみは誰?',
-    again: 'きみの騎士',
-    name: '名前',
-    random: 'おまかせ',
-    helm: '兜',
-    weapon: '武器',
-    metal: '鎧',
-    color: 'マント',
-    emblem: '紋章',
-    oath: '誓い',
-    begin: '物語を始める',
-    save: '道に戻る',
-    left: '左に回す',
-    right: '右に回す',
-    level: (n) => `レベル${n}`,
-    up: (n, rank) => `レベル${n}になった:${rank}。`,
-    burns: '武器が燃えはじめた。',
-  },
-  hud: {
-    menu: 'タイトル',
-    map: '地図',
-    chronicle: 'プロジェクトと履歴書',
-    letters: '名前の文字',
-    missing: '未発見',
-    take: 'そこへ行く',
-    metres: (n) => `${n} m`,
-    keys: 'WASDか矢印キーで歩く · クリックで移動 · ドラッグで見回す',
-    touch: 'タップで歩く · ドラッグで見回す',
-    here: '現在地',
-  },
-  goals: {
-    village: '村に明かりのついた窓がある',
-    forest: '森で名のないものが呼んでいる',
-    archive: '山の下で、まだ誰かが読んでいる',
-    tower: '風に天秤がきしんでいる',
-    golems: '砦で重いものが眠っている',
-    forge: '鍛冶場からまだ煙が上がっている',
-    summit: '大烽火台へ登る',
-    hall: '功の広間に誰かがいる',
-  },
-  places: {
-    village: '村',
-    hall: '功の広間',
-    summit: '大烽火台',
-  },
-  enter: {
-    village: 'オズウィンと話す',
-    forest: 'こだまに耳を澄ます',
-    archive: '書庫に入る',
-    tower: '天秤へ上がる',
-    golems: 'セブンを起こす',
-    forge: '槌を取る',
-    summit: '烽火台へ登る',
-    hall: '石碑を読む',
-  },
-  locked: (n) => `あと${n}つ火を灯せば登れる。`,
-  map: {
-    title: 'ヴェルンブラの地図',
-    note: '場所を選べばすぐに着く。',
-    shut: '閉ざされているのは頂だけ。',
-    lit: '灯っている',
-    dark: '暗い',
-    close: '閉じる',
-  },
-  talk: {
-    next: '次へ',
-    skip: 'スキップ',
-    leave: '出る',
-    back: '谷へ戻る',
-  },
-  found: {
-    letter: (letter) => `火が文字を見せた: ${letter}`,
-    real: '物語の外では',
-    see: 'プロジェクトを見る',
-    go: '道に戻る',
-  },
-  forest: {
-    help: '言葉をふたつ選ぶ。本物のベクトルが、どれだけ近くに落ちるかを決める。',
-    cast: '燃やす',
-    memory: '思い出したこと',
-    closeness: '近さ',
-    used: '燃やした言葉',
-    verdicts: ['遠い。闇に消えた。', '動いた。何か覚えがあるらしい。', '近い。もう少しだ。'],
-    hint: (word) => `「${word}」はどう? 理由はわからない。いい匂いがする。`,
-    next: '次のこだま',
-  },
-  archive: {
-    voice: '「声」が先に答える',
-    pick: '本当の答えを支えるのは、どの頁?',
-    give: 'イルゼに渡す',
-    wrong: 'この頁は別の話です。',
-    missing: 'どれも正しい。でも一枚足りない。',
-    answer: '頁に書かれていること',
-    next: '次の問い',
-    ask: '書庫に尋ねる',
-    placeholder: 'リランカー、メモリ、pgvector…',
-    search: '探す',
-    found: 'いちばん近い頁',
-    sources: 'それを支える頁',
-    unknown: 'わかりません。それについて書かれた頁はありません。',
-  },
-  tower: {
-    recall: '見つけた根拠',
-    declare: '番人を決める',
-    more: 'もっと多くの件数で量る',
-    cases: (n) => `${n}件`,
-    let: '通す',
-    weigh: '彼も量る',
-    choose: '書庫の番人は誰?',
-  },
-  golems: {
-    help: '手順を順番に渡す。その通りに動く。',
-    orders: '命令',
-    empty: '空',
-    go: '実行',
-    clear: '消す',
-    next: '次の仕事',
-  },
-  forge: {
-    help: '印が赤く光る部分に来たら打つ。',
-    calmHelp: 'ふいごで赤くなるまで熱し、打つ。',
-    strike: '打つ',
-    bellows: 'ふいごを押す',
-    heats: ['冷たい', '温かい', '赤く光る', '焼けすぎ'],
-    done: '完成',
-  },
-  boss: {
-    claim: '「声」が言う',
-    truth: '本当だ',
-    lie: '嘘だ',
-    right: '見抜いた。',
-    wrong: 'だまされた。また言ってくる。',
-    light: '熾火の明るさ',
-    rest: '熾火が一瞬消え、また灯った。',
-    ask: '尋ねる',
-    speak: '名を呼ぶ',
-    chooses: 'その名は?',
-  },
-  ending: {
-    contact: 'メールを送る',
-    github: 'GitHub',
-    chronicle: 'プロジェクトと履歴書',
-    stay: '谷を歩きつづける',
-  },
-  chronicle: {
-    title: '年代記',
-    works: '仕事',
-    cv: '履歴書',
-    close: '閉じる',
-    open: 'サイトを開く',
-    results: '成果',
-    tools: '使った道具',
-  },
-  projects: {
-    parts: { lead: '主担当', co: '共同開発', contributor: '協力' },
-    commits: (mine, total) =>
-      total === undefined ? `自分のコミット ${mine}件` : `${total}件中 ${mine}件のコミット`,
-    decisions: '判断と見送ったもの',
-  },
-  cv: {
-    title: 'Alejandro Tiscar — AIエンジニア',
-    bullets: [
-      'RAGシステムの本番運用: pgvectorでのハイブリッド検索、順位融合、差分取り込み。',
-      '長期記憶、ペルソナ、ガードレールを備えたアシスタント。ガードレールはモデルの外で動作。',
-      '評価に基づく意思決定: ホールドアウトのテストセット、recall@k、MRR、コスト、レイテンシ。',
-    ],
-    projects: 'プロジェクト',
-    experience: '職歴',
-    since: (date) => `The AI Business · AIエンジニア · ${date} 〜 現在`,
-    seeking:
-      '検索、知識ベース、アシスタントが付け足しではなく製品そのものである、AIエンジニアの職を探しています。',
-    location: 'スペイン在住 · リモート勤務・転居 可',
-    spoken: '言語',
-    spokenList: 'スペイン語(母語)· 英語(ビジネス)· 日本語(初級)',
-    code: 'プログラミング言語',
-    languagesNote: (n) => `それぞれを書いたリポジトリの数(全${n}件)。`,
-    print: '印刷 / PDFで保存',
-    stack: 'スタック',
-  },
-};
-
-export const strings: Record<Lang, Strings> = { en, es, ja };
-
-export const STACK = [
-  'TypeScript',
-  'Python',
-  'React',
-  'Next.js',
-  'Node',
-  'PostgreSQL',
-  'pgvector',
-  'Prisma',
-  'Supabase',
-  'Railway',
-];
-
-export const CONTACT = {
-  email: 'alejandrotiscarfelix@gmail.com',
-  github: 'https://github.com/Arennull',
-  repo: 'https://github.com/Arennull/Arennull.github.io',
-};
+export const strings: Record<Lang, Strings> = { en, es };

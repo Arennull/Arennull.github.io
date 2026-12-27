@@ -1,100 +1,87 @@
 import { describe, expect, it } from 'vitest';
+import { Heightfield, LINES } from './heightfield';
 import {
-  BEACON,
   BRIDGE,
-  CHAIN,
-  HOUSES,
-  SITES,
+  BRIDGE_HALF,
+  bridgeDeck,
+  ground,
+  GROVE,
+  LOOKOUT,
+  onBridge,
+  REACH,
+  riverZ,
+  ROADS,
+  roadDistance,
+  RUINS,
+  slope,
   START,
   VILLAGE,
   WATER_LEVEL,
-  footing,
-  ground,
-  riverX,
-  roadDistance,
-  walkable,
-  type Spot,
 } from './terrain';
-import { PLACES } from '../game/places';
-import { Wanderer, wayTo } from './wanderer';
 
-/** Walks for up to `seconds` and says how far from the goal it ended. */
-function walk(from: Spot, to: Spot, seconds: number): number {
-  const wanderer = new Wanderer();
-  [wanderer.x, wanderer.z] = from;
-  wanderer.goTo(to);
-  for (let i = 0; i < seconds * 60; i++) wanderer.update(null, 1 / 60);
-  return Math.hypot(wanderer.x - to[0], wanderer.z - to[1]);
-}
+const along = (step: number) =>
+  ROADS.flatMap((road) =>
+    road.slice(1).flatMap(([bx, bz], i) => {
+      const [ax, az] = road[i]!;
+      const n = Math.ceil(Math.hypot(bx - ax, bz - az) / step);
+      return Array.from({ length: n }, (_, k) => {
+        const t = k / n;
+        return [ax + (bx - ax) * t, az + (bz - az) * t] as const;
+      });
+    }),
+  );
 
 describe('the valley', () => {
-  it('starts on dry land, by the road', () => {
-    expect(walkable(...START)).toBe(true);
-    expect(roadDistance(...START)).toBeLessThan(1);
-    expect(ground(...VILLAGE)).toBeGreaterThan(WATER_LEVEL + 2);
-  });
-
-  it('keeps the river wet along its whole course, and crossable only by the bridge', () => {
-    for (let z = -140; z <= 140; z += 4) {
-      expect(ground(riverX(z), z)).toBeLessThan(WATER_LEVEL - 1);
-      if (Math.abs(z - BRIDGE[1]) > 3) expect(walkable(riverX(z), z)).toBe(false);
-    }
-    expect(walkable(...BRIDGE)).toBe(true);
-    expect(footing(...BRIDGE)).toBeGreaterThan(WATER_LEVEL + 1);
-  });
-
-  it('puts the far beacons on real summits, apart from each other', () => {
-    CHAIN.forEach(([x, y, z], i) => {
-      expect(y).toBeGreaterThan(ground(...BEACON) + 15);
-      for (const [ox, , oz] of CHAIN.slice(i + 1)) {
-        expect(Math.hypot(x - ox, z - oz)).toBeGreaterThan(15);
-      }
-    });
-  });
-});
-
-describe('the traveller', () => {
-  it('takes the bridge only when the river lies between', () => {
-    expect(wayTo(START, VILLAGE)).toHaveLength(1);
-    expect(wayTo(START, BEACON)).toHaveLength(3);
-  });
-
-  it('can reach the beacon and come back without getting stuck', () => {
-    const foot: Spot = [BEACON[0] - 4, BEACON[1] + 4];
-    expect(walk(START, foot, 30)).toBeLessThan(1);
-    expect(walk(foot, START, 30)).toBeLessThan(1);
-  });
-
-  it('can walk to every place of the map from the village, and to the hall from any of them', () => {
-    for (const id of PLACES) {
-      const { stop } = SITES[id];
-      expect(walkable(...stop), id).toBe(true);
-      expect(walk(START, stop, 45), `to ${id}`).toBeLessThan(1);
-      expect(walk(stop, SITES.hall.stop, 60), `from ${id}`).toBeLessThan(1);
+  it('every road can be walked: dry, and never too steep', () => {
+    for (const [x, z] of along(0.5)) {
+      if (onBridge(x, z)) continue;
+      expect(ground(x, z), `(${x}, ${z})`).toBeGreaterThan(WATER_LEVEL + 0.6);
+      expect(slope(x, z), `(${x}, ${z})`).toBeLessThan(0.75);
     }
   });
 
-  it('walks round the houses, not through them', () => {
-    for (const { x, z } of HOUSES) expect(walkable(x, z)).toBe(false);
-    const around: Spot[] = [
-      [-18, -4],
-      [-18, 8],
-      [-2, -17],
-      [2, 17],
-      [15, -14],
-    ];
-    for (const [dx, dz] of around) {
-      const from: Spot = [VILLAGE[0] + dx, VILLAGE[1] + dz];
-      expect(walk(from, START, 20), `from ${from}`).toBeLessThan(1);
-      expect(walk(START, from, 20), `to ${from}`).toBeLessThan(1);
+  it('the bridge meets the ground at both ends', () => {
+    for (const end of [-1, 1]) {
+      const z = BRIDGE[1] + end * BRIDGE_HALF.length;
+      expect(Math.abs(bridgeDeck(z) - ground(BRIDGE[0], z))).toBeLessThan(0.45);
     }
   });
 
-  it('gives up instead of pushing for ever against the water', () => {
-    const wanderer = new Wanderer();
-    wanderer.goTo([riverX(60) - 1, 60]);
-    for (let i = 0; i < 60 * 30; i++) wanderer.update(null, 1 / 60);
-    expect(wanderer.moving).toBe(false);
-    expect(walkable(wanderer.x, wanderer.z)).toBe(true);
+  it('the river can only be crossed by the bridge', () => {
+    for (let x = -REACH; x <= REACH; x += 1)
+      expect(ground(x, riverZ(x)), `x ${x}`).toBeLessThan(WATER_LEVEL - 1.2);
+  });
+
+  it('the hill of the ruins rises over the village', () => {
+    expect(ground(...RUINS)).toBeGreaterThan(ground(...VILLAGE) + 18);
+    expect(ground(...LOOKOUT)).toBeGreaterThan(12);
+    expect(ground(...START)).toBeGreaterThan(ground(...VILLAGE) + 5);
+  });
+
+  it('places are level enough to stand and fight', () => {
+    for (const [at, radius] of [
+      [RUINS, 11],
+      [VILLAGE, 16],
+      [GROVE, 5],
+      [LOOKOUT, 5],
+    ] as const)
+      for (let a = 0; a < 12; a++)
+        expect(slope(at[0] + Math.cos(a) * radius, at[1] + Math.sin(a) * radius)).toBeLessThan(
+          0.12,
+        );
+  });
+
+  it('roads know where they are', () => {
+    expect(roadDistance(...VILLAGE)).toBeCloseTo(0);
+    expect(roadDistance(VILLAGE[0] + 60, VILLAGE[1])).toBeGreaterThan(20);
+  });
+
+  it('feet and the drawn ground agree', () => {
+    const field = new Heightfield();
+    expect(field.at(...VILLAGE)).toBeCloseTo(ground(...VILLAGE), 4);
+    for (const [x, z] of along(7.3))
+      expect(Math.abs(field.at(x, z) - ground(x, z))).toBeLessThan(0.12);
+    expect(field.heights.length).toBe(LINES.length ** 2);
+    expect(field.heights.every(Number.isFinite)).toBe(true);
   });
 });

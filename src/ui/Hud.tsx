@@ -1,165 +1,98 @@
-import { useEffect, useRef } from 'react';
-import { RANKS } from '../../content/hero';
-import { CHAPTERS } from '../../content/story';
-import { TOP_LEVEL, levelOf } from '../game/hero';
-import { FIRES_NEEDED, isTrial, type PlaceId } from '../game/places';
-import { knownName, nextPlace, summitOpen, type Progress } from '../game/progress';
+import { useEffect, useState } from 'react';
+import { healthShare, type View } from '../app/game';
+import { keyName } from '../app/settings';
 import { useI18n } from '../i18n';
-import type { RealmState } from '../world/Realm';
-import { Crest } from './Crest';
-import { useScene, useStage } from './stage';
+import { useSettings, useView } from './GameContext';
 
-const ARROWS = ['↑', '↗', '→', '↘', '↓', '↙', '←', '↖'];
-
-export function usePlaceName() {
-  const { t, lang } = useI18n();
-  return (id: PlaceId) =>
-    isTrial(id)
-      ? CHAPTERS[id].place[lang]
-      : t.places[id as Exclude<PlaceId, keyof typeof CHAPTERS>];
+function Meter({ value, label, kind }: { value: number; label: string; kind: string }) {
+  return (
+    <div
+      className={`meter ${kind}`}
+      role="meter"
+      aria-label={label}
+      aria-valuemin={0}
+      aria-valuemax={100}
+      aria-valuenow={Math.round(value * 100)}
+    >
+      <i style={{ transform: `scaleX(${value})` }} />
+    </div>
+  );
 }
 
-/** The name of the dragon, as far as it is known. */
-export function Letters({ progress }: { progress: Progress }) {
-  const { t } = useI18n();
-  const name = knownName(progress);
+/** Shows something for a while. */
+function useAWhile<T>(value: T, seconds: number): boolean {
+  const [gone, setGone] = useState<T | null>(null);
+  useEffect(() => {
+    const id = setTimeout(() => setGone(value), seconds * 1000);
+    return () => clearTimeout(id);
+  }, [value, seconds]);
+  return gone !== value;
+}
+
+function Notice({ notice }: { notice: NonNullable<View['notice']> }) {
+  const { t, lang } = useI18n();
+  const shown = useAWhile(notice.id, notice.kind === 'place' ? 4.2 : 3.4);
+  const text = 'text' in notice ? notice.text[lang] : t.hud[notice.kind];
   return (
     <p
-      className="letters"
-      role="img"
-      aria-label={`${t.hud.letters}: ${name.map((c) => c ?? t.hud.missing).join(', ')}`}
+      key={notice.id}
+      className={`notice ${notice.kind === 'place' ? 'place' : ''} ${shown ? '' : 'gone'}`}
+      role="status"
     >
-      {name.map((letter, i) => (
-        <span key={i} className={letter ? 'lit' : ''}>
-          {letter ?? '·'}
-        </span>
-      ))}
+      {text}
     </p>
   );
 }
 
-/** Name, rank and how far it is to the next one. It opens the knight's looks. */
-function Plate({ progress, onOpen }: { progress: Progress; onOpen: () => void }) {
-  const { t, lang } = useI18n();
-  const { hero } = useStage();
-  const level = levelOf(progress);
+function Objective({ objective }: { objective: View['objective'] }) {
+  const { t } = useI18n();
+  const fresh = useAWhile(objective, 9);
   return (
-    <button type="button" className="plate" onClick={onOpen}>
-      <Crest emblem={hero.emblem} color={hero.color} />
-      <span>
-        <b>{hero.name}</b>
-        <small>
-          {t.maker.level(level)} · {RANKS[level - 1]![lang]}
-        </small>
-        <u aria-hidden>
-          <i style={{ width: `${((level - 1) / (TOP_LEVEL - 1)) * 100}%` }} />
-        </u>
-      </span>
-    </button>
+    <div className={`objective ${fresh ? 'fresh' : ''}`} role="status">
+      <strong>{t.objective[objective]}</strong>
+      <span>{t.hint[objective]}</span>
+    </div>
   );
 }
 
-/** What is on screen while walking: where to go, and what can be done here. */
-export function Hud({
-  progress,
-  state,
-  busy,
-  onEnter,
-  onTravel,
-  onMap,
-  onProjects,
-  onTitle,
-  onHero,
-}: {
-  progress: Progress;
-  state: RealmState;
-  /** Something else is open on top. */
-  busy: boolean;
-  onEnter: (id: PlaceId) => void;
-  onTravel: (id: PlaceId) => void;
-  onMap: () => void;
-  onProjects: () => void;
-  onTitle: () => void;
-  onHero: () => void;
-}) {
+export function Hud() {
+  const { offer, duel, story, notice, objective, scene } = useView();
   const { t } = useI18n();
-  const { realm, touch } = useStage();
-  const nameOf = usePlaceName();
-  const goal = nextPlace(progress);
-  useScene({ kind: 'walk' });
-  useEffect(() => realm?.setGoal(goal), [realm, goal]);
-  const frame = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    if (document.activeElement === document.body) frame.current?.focus({ preventScroll: true });
-  }, []);
-
-  // Without the picture there is no walking: the traveller is always where the story needs him.
-  const near = realm ? state.near : goal;
-  const arrived = near === goal;
-  const closed = near === 'summit' && !summitOpen(progress) && !progress.won;
-
-  useEffect(() => {
-    if (busy) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.ctrlKey || e.metaKey || e.altKey || e.repeat) return;
-      if (e.code === 'KeyE' && near && !closed) onEnter(near);
-      if (e.code === 'KeyM') onMap();
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [busy, near, closed, onEnter, onMap]);
-
+  const { keys } = useSettings();
+  const who = offer?.kind === 'talk' ? ` ${t.names[offer.id]}` : '';
+  const hurt = story.health < 100;
   return (
-    <div className="hud" ref={frame} tabIndex={-1}>
-      <nav className="hud-top">
-        <button type="button" onClick={onTitle}>
-          {t.hud.menu}
-        </button>
-        <Plate progress={progress} onOpen={onHero} />
-        <Letters progress={progress} />
-        <button type="button" onClick={onMap}>
-          {t.hud.map}
-          {!touch && <kbd>M</kbd>}
-        </button>
-        <button type="button" className="hud-projects" onClick={onProjects}>
-          {t.hud.chronicle}
-        </button>
-      </nav>
-      <section className="hud-goal">
-        {(arrived || closed) && (
-          <p aria-live="polite">
-            <b>{nameOf(near ?? goal)}</b>
-            {closed && <span>{t.locked(FIRES_NEEDED - progress.fires.length)}</span>}
-          </p>
-        )}
-        {!arrived && (
+    <div className="hud">
+      {scene !== 'ritual' && !duel && <Objective objective={objective} />}
+      {notice && <Notice key={notice.id} notice={notice} />}
+      {offer && (
+        <p className="offer" role="status">
+          <kbd>{keyName(keys.interact)}</kbd>
+          {t.act[offer.kind]}
+          {who}
+        </p>
+      )}
+      {duel && (
+        <div className="versus">
+          <span>{t.names.sentinel}</span>
+          <Meter kind="foe" value={duel.foe} label={t.names.sentinel} />
           <p>
-            <span>
-              {state.goal && (
-                <span className="arrow" aria-hidden>
-                  {ARROWS[state.goal.turn]}{' '}
-                </span>
-              )}
-              <span aria-live="polite">{t.goals[goal]}</span>
-            </span>
-            {state.goal && <small>{t.hud.metres(state.goal.metres)}</small>}
+            <kbd>{keyName(keys.attack)}</kbd> <kbd>{keyName(keys.block)}</kbd>{' '}
+            <kbd>{keyName(keys.dodge)}</kbd> {t.hud.fight}
           </p>
-        )}
-        <div className="hud-actions">
-          {!arrived && (
-            <button type="button" className="main" onClick={() => onTravel(goal)}>
-              {t.hud.take}
-            </button>
-          )}
-          {near && !closed && (
-            <button type="button" className={arrived ? 'main' : ''} onClick={() => onEnter(near)}>
-              {t.enter[near]}
-              {!touch && <kbd>E</kbd>}
-            </button>
+        </div>
+      )}
+      {(hurt || duel) && (
+        <div className="body">
+          <Meter kind="health" value={healthShare(story)} label={t.hud.health} />
+          {duel && <Meter kind="stamina" value={duel.stamina} label={t.hud.stamina} />}
+          {story.bread > 0 && hurt && (
+            <p>
+              <kbd>{keyName(keys.eat)}</kbd> {t.hud.bread} × {story.bread}
+            </p>
           )}
         </div>
-        {!arrived && <small className="hint">{touch ? t.hud.touch : t.hud.keys}</small>}
-      </section>
+      )}
     </div>
   );
 }
