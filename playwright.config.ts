@@ -17,7 +17,12 @@ export default defineConfig({
   timeout: 15 * 60_000,
   reporter: 'line',
   outputDir: '.cache/e2e',
-  use: { baseURL: 'http://localhost:4319', screenshot: 'only-on-failure', locale: 'es-ES' },
+  use: {
+    baseURL: 'http://localhost:4319',
+    screenshot: 'only-on-failure',
+    locale: 'es-ES',
+    actionTimeout: 10_000,
+  },
   webServer: {
     command: 'npx vite preview --port 4319 --strictPort',
     port: 4319,

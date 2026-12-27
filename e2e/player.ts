@@ -6,6 +6,10 @@ const WAYS = [['w'], ['w', 'd'], ['d'], ['d', 's'], ['s'], ['s', 'a'], ['a'], ['
 const heading = (dx: number, dz: number) => Math.atan2(dx, -dz);
 
 /** Plays as a person would, with real keys, and only looks at the game to know where it is. */
+/** Notes that Firefox writes about its own workings, whatever the page does well or badly. */
+const FIREFOX_NOTES =
+  /AudioContext was prevented from starting|KHR_parallel_shader_compile|incurring lazy initialization|no further warnings will be reported/;
+
 export class Player {
   readonly problems: string[] = [];
   readonly outside: string[] = [];
@@ -13,7 +17,9 @@ export class Player {
 
   constructor(readonly page: Page) {
     page.on('console', (m) => {
-      if (m.type() === 'error' || m.type() === 'warning') this.problems.push(m.text());
+      if (m.type() !== 'error' && m.type() !== 'warning') return;
+      if (m.type() === 'warning' && FIREFOX_NOTES.test(m.text())) return;
+      this.problems.push(m.text());
     });
     page.on('pageerror', (e) => this.problems.push(String(e)));
     page.on('request', (r) => {
@@ -61,7 +67,7 @@ export class Player {
     await this.hold([]);
   }
   async along(...spots: readonly (readonly [number, number])[]) {
-    for (const [x, z] of spots) await this.go(x, z, 1.6);
+    for (const [x, z] of spots) await this.go(x, z, 0.8);
   }
 
   async use(kind: string) {
