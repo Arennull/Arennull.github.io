@@ -25,7 +25,7 @@ export class Input {
   private readonly held = new Set<string>();
   /** Bits of the buttons that are down, as the browser gives them. */
   private mouse = 0;
-  private readonly presses = new Map<Press, number>();
+  private readonly presses = new Map<Press, number | null>();
   private look: Look = { yaw: 0, pitch: 0, zoom: 0 };
   private drag: { id: number; x: number; y: number } | null = null;
   /** The pointer was caught by the canvas, so it goes back there after a conversation. */
@@ -106,7 +106,7 @@ export class Input {
   }
 
   private press(action: Press) {
-    this.presses.set(action, performance.now());
+    this.presses.set(action, null);
   }
 
   private readonly keyDown = (e: KeyboardEvent) => {
@@ -211,7 +211,11 @@ export class Input {
     const pad = this.pad();
     if (pad) this.readPad(pad);
     const now = performance.now();
-    const fresh = (action: Press) => now - (this.presses.get(action) ?? -Infinity) < FRESH * 1000;
+    // It gets old from when it is first looked at: a slow picture must not lose a press.
+    const fresh = (action: Press) => {
+      if (this.presses.get(action) === null) this.presses.set(action, now);
+      return now - (this.presses.get(action) ?? -Infinity) < FRESH * 1000;
+    };
     const key = (action: Action) => (this.holds(action) ? 1 : 0);
     const x = key('right') - key('left') + dead(pad?.axes[0]);
     const y = key('forward') - key('back') - dead(pad?.axes[1]);
