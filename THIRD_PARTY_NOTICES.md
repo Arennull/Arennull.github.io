@@ -59,9 +59,51 @@ Todo es gratuito y sin regalías. Los originales no están en el repositorio: `n
 | [Medieval: The Old Tower Inn](https://opengameart.org/content/medieval-the-old-tower-inn) | RandomMind | [CC0-1.0](https://creativecommons.org/publicdomain/zero/1.0/) | `e18b497fb0edde74…` |
 | [Medieval: Victory Theme](https://opengameart.org/content/medieval-victory-theme)         | RandomMind | [CC0-1.0](https://creativecommons.org/publicdomain/zero/1.0/) | `2d9efe57361c016e…` |
 
+## Fotografías de materiales
+
+| Obra                                                                                 | Autor                          | Licencia                                                      | SHA-256             |
+| ------------------------------------------------------------------------------------ | ------------------------------ | ------------------------------------------------------------- | ------------------- |
+| [Rock 08 (colour)](https://polyhaven.com/a/rock_08)                                  | Rob Tuytel                     | [CC0-1.0](https://creativecommons.org/publicdomain/zero/1.0/) | `653c407f1effd9df…` |
+| [Rock 08 (normal)](https://polyhaven.com/a/rock_08)                                  | Rob Tuytel                     | [CC0-1.0](https://creativecommons.org/publicdomain/zero/1.0/) | `b77a9bacd0ff54ad…` |
+| [Rock 08 (roughness)](https://polyhaven.com/a/rock_08)                               | Rob Tuytel                     | [CC0-1.0](https://creativecommons.org/publicdomain/zero/1.0/) | `41665bec9a56c7fb…` |
+| [Castle Wall Slates (colour)](https://polyhaven.com/a/castle_wall_slates)            | Rob Tuytel                     | [CC0-1.0](https://creativecommons.org/publicdomain/zero/1.0/) | `1c42fe616560553c…` |
+| [Castle Wall Slates (normal)](https://polyhaven.com/a/castle_wall_slates)            | Rob Tuytel                     | [CC0-1.0](https://creativecommons.org/publicdomain/zero/1.0/) | `9be1475eb6dde811…` |
+| [Castle Wall Slates (roughness)](https://polyhaven.com/a/castle_wall_slates)         | Rob Tuytel                     | [CC0-1.0](https://creativecommons.org/publicdomain/zero/1.0/) | `b43fb950dc5396c5…` |
+| [Worn Mossy Plasterwall (colour)](https://polyhaven.com/a/worn_mossy_plasterwall)    | Amal Kumar                     | [CC0-1.0](https://creativecommons.org/publicdomain/zero/1.0/) | `415cbcbe8f702695…` |
+| [Worn Mossy Plasterwall (normal)](https://polyhaven.com/a/worn_mossy_plasterwall)    | Amal Kumar                     | [CC0-1.0](https://creativecommons.org/publicdomain/zero/1.0/) | `0fdf1e22066c4f6f…` |
+| [Worn Mossy Plasterwall (roughness)](https://polyhaven.com/a/worn_mossy_plasterwall) | Amal Kumar                     | [CC0-1.0](https://creativecommons.org/publicdomain/zero/1.0/) | `9c4f1395513d5766…` |
+| [Rough Wood (colour)](https://polyhaven.com/a/rough_wood)                            | Rob Tuytel                     | [CC0-1.0](https://creativecommons.org/publicdomain/zero/1.0/) | `abc46d8e3163d911…` |
+| [Rough Wood (normal)](https://polyhaven.com/a/rough_wood)                            | Rob Tuytel                     | [CC0-1.0](https://creativecommons.org/publicdomain/zero/1.0/) | `3d1c6f098b66d93e…` |
+| [Rough Wood (roughness)](https://polyhaven.com/a/rough_wood)                         | Rob Tuytel                     | [CC0-1.0](https://creativecommons.org/publicdomain/zero/1.0/) | `3d64915bf2898e60…` |
+| [Weathered Planks (colour)](https://polyhaven.com/a/weathered_planks)                | Dario Barresi, Dimitrios Savva | [CC0-1.0](https://creativecommons.org/publicdomain/zero/1.0/) | `01c9a372cfd7a7bf…` |
+| [Weathered Planks (normal)](https://polyhaven.com/a/weathered_planks)                | Dario Barresi, Dimitrios Savva | [CC0-1.0](https://creativecommons.org/publicdomain/zero/1.0/) | `381d298f3194ec49…` |
+| [Weathered Planks (roughness)](https://polyhaven.com/a/weathered_planks)             | Dario Barresi, Dimitrios Savva | [CC0-1.0](https://creativecommons.org/publicdomain/zero/1.0/) | `f0d81d945dbb267e…` |
+| [Roof Slates 02 (colour)](https://polyhaven.com/a/roof_slates_02)                    | Rob Tuytel                     | [CC0-1.0](https://creativecommons.org/publicdomain/zero/1.0/) | `de3d2729ab385c5f…` |
+| [Roof Slates 02 (normal)](https://polyhaven.com/a/roof_slates_02)                    | Rob Tuytel                     | [CC0-1.0](https://creativecommons.org/publicdomain/zero/1.0/) | `32be0c0ba1565856…` |
+| [Roof Slates 02 (roughness)](https://polyhaven.com/a/roof_slates_02)                 | Rob Tuytel                     | [CC0-1.0](https://creativecommons.org/publicdomain/zero/1.0/) | `a43d670bb04a70d3…` |
+| [Metal Plate 02 (colour)](https://polyhaven.com/a/metal_plate_02)                    | Rob Tuytel                     | [CC0-1.0](https://creativecommons.org/publicdomain/zero/1.0/) | `6e80877d0e9d5973…` |
+| [Metal Plate 02 (normal)](https://polyhaven.com/a/metal_plate_02)                    | Rob Tuytel                     | [CC0-1.0](https://creativecommons.org/publicdomain/zero/1.0/) | `58736fbb8aa4fc66…` |
+| [Metal Plate 02 (roughness)](https://polyhaven.com/a/metal_plate_02)                 | Rob Tuytel                     | [CC0-1.0](https://creativecommons.org/publicdomain/zero/1.0/) | `e099a8385d53f4a5…` |
+| [Hessian 230 (colour)](https://polyhaven.com/a/hessian_230)                          | colormass, Rico Cilliers       | [CC0-1.0](https://creativecommons.org/publicdomain/zero/1.0/) | `ef9ac1a0129b6d0f…` |
+| [Hessian 230 (normal)](https://polyhaven.com/a/hessian_230)                          | colormass, Rico Cilliers       | [CC0-1.0](https://creativecommons.org/publicdomain/zero/1.0/) | `6d5a6d23c880dbaa…` |
+| [Hessian 230 (roughness)](https://polyhaven.com/a/hessian_230)                       | colormass, Rico Cilliers       | [CC0-1.0](https://creativecommons.org/publicdomain/zero/1.0/) | `963ba03b3583a9dc…` |
+| [Pine Bark (colour)](https://polyhaven.com/a/pine_bark)                              | Dimitrios Savva                | [CC0-1.0](https://creativecommons.org/publicdomain/zero/1.0/) | `89ddfbff0388d30c…` |
+| [Pine Bark (normal)](https://polyhaven.com/a/pine_bark)                              | Dimitrios Savva                | [CC0-1.0](https://creativecommons.org/publicdomain/zero/1.0/) | `666e5f175a010f12…` |
+| [Pine Bark (roughness)](https://polyhaven.com/a/pine_bark)                           | Dimitrios Savva                | [CC0-1.0](https://creativecommons.org/publicdomain/zero/1.0/) | `1ba20ec25c9f4332…` |
+| [Sparse Grass (colour)](https://polyhaven.com/a/sparse_grass)                        | Amal Kumar                     | [CC0-1.0](https://creativecommons.org/publicdomain/zero/1.0/) | `ae94f2b34597b910…` |
+| [Sparse Grass (roughness)](https://polyhaven.com/a/sparse_grass)                     | Amal Kumar                     | [CC0-1.0](https://creativecommons.org/publicdomain/zero/1.0/) | `209f6793060a1762…` |
+| [Forest Ground 04 (colour)](https://polyhaven.com/a/forest_ground_04)                | Rob Tuytel, Rico Cilliers      | [CC0-1.0](https://creativecommons.org/publicdomain/zero/1.0/) | `50a4dda30875020c…` |
+| [Forest Ground 04 (roughness)](https://polyhaven.com/a/forest_ground_04)             | Rob Tuytel, Rico Cilliers      | [CC0-1.0](https://creativecommons.org/publicdomain/zero/1.0/) | `1dea651a5626530a…` |
+| [Quarry Wall (colour)](https://polyhaven.com/a/quarry_wall)                          | Dimitrios Savva                | [CC0-1.0](https://creativecommons.org/publicdomain/zero/1.0/) | `929c85d9acf3a394…` |
+| [Quarry Wall (roughness)](https://polyhaven.com/a/quarry_wall)                       | Dimitrios Savva                | [CC0-1.0](https://creativecommons.org/publicdomain/zero/1.0/) | `51da3afbf24357af…` |
+| [Dry Decay Leaves (colour)](https://polyhaven.com/a/dry_decay_leaves)                | Amal Kumar                     | [CC0-1.0](https://creativecommons.org/publicdomain/zero/1.0/) | `0dfdb176dff08d92…` |
+| [Dry Decay Leaves (roughness)](https://polyhaven.com/a/dry_decay_leaves)             | Amal Kumar                     | [CC0-1.0](https://creativecommons.org/publicdomain/zero/1.0/) | `acd21b76be41b9bd…` |
+| [Fir Tree 01 (twig colour)](https://polyhaven.com/a/fir_tree_01)                     | Rob Tuytel, Rico Cilliers      | [CC0-1.0](https://creativecommons.org/publicdomain/zero/1.0/) | `8c0833a10e4fd444…` |
+| [Fir Tree 01 (twig outline)](https://polyhaven.com/a/fir_tree_01)                    | Rob Tuytel, Rico Cilliers      | [CC0-1.0](https://creativecommons.org/publicdomain/zero/1.0/) | `1f0607dd457c3240…` |
+
 ## Hecho para este juego
 
-Puente, ruinas, baliza, taller, piedras grabadas y centinela (`scripts/assets/blender/`), con piezas y texturas CC0 de los paquetes de arriba. Terreno, río, hierba, cielo, niebla y letras se dibujan por código.
+Puente, ruinas, baliza, taller, piedras grabadas y centinela (`scripts/assets/blender/`), con piezas y texturas CC0 de los paquetes de arriba. Terreno, río, hierba, abetos, cielo, niebla y letras se dibujan por código.
 
 ## Programas incluidos
 

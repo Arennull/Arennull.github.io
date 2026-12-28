@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import type { GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import type { Surface } from './surfaces';
 import { CLIPS, type Act, type ClipId, type Half } from '../world/acting';
 
 /** Bones that walk; the rest hold swords. */
@@ -46,19 +47,21 @@ export class Body {
   constructor(
     file: GLTF,
     private readonly repertoire: Repertoire,
-    rim = 0.18,
+    wool: Surface | null = null,
   ) {
     this.root.add(file.scene);
     this.mixer = new THREE.AnimationMixer(file.scene);
     this.hips = this.bone('pelvis').position.length();
     this.head = file.scene.getObjectByName('Head') ?? null;
+    // The heads of the file are a little big for anybody real.
+    if (wool) this.head?.scale.setScalar(0.92);
     file.scene.traverse((o) => {
       if (!(o instanceof THREE.Mesh)) return;
       o.castShadow = o.receiveShadow = true;
       // Its box is that of the first pose: it would vanish when it lies down.
       o.frustumCulled = false;
       const material = o.material as THREE.MeshStandardMaterial;
-      if (rim > 0) edge(material, rim);
+      if (wool) wear(material, wool);
     });
   }
 
@@ -131,15 +134,39 @@ export class Body {
   }
 }
 
-/** A little light of its own and a cool edge, so that it stands out in the evening. */
-function edge(material: THREE.MeshStandardMaterial, strength: number) {
+/** Clothes that have been slept in: faded, rough to the light and dark towards the ground. */
+function wear(material: THREE.MeshStandardMaterial, wool: Surface) {
+  const cloth = material.name === 'cloth';
   material.onBeforeCompile = (shader) => {
-    shader.fragmentShader = shader.fragmentShader.replace(
-      '#include <lights_fragment_end>',
-      /* glsl */ `#include <lights_fragment_end>
-      float rim = pow(1.0 - saturate(dot(normal, geometryViewDir)), 3.0);
-      totalEmissiveRadiance += diffuseColor.rgb * 0.05 + vec3(0.8, 0.95, 1.1) * rim * ${strength.toFixed(3)};`,
-    );
+    Object.assign(shader.uniforms, {
+      uWool: { value: wool.color },
+      uWeave: { value: wool.relief },
+    });
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', '#include <common>\nuniform sampler2D uWool, uWeave;')
+      .replace(
+        '#include <map_fragment>',
+        /* glsl */ `#include <map_fragment>
+        {
+          float grey = dot(diffuseColor.rgb, vec3(0.21, 0.72, 0.07));
+          ${
+            cloth
+              ? `diffuseColor.rgb = mix(vec3(grey), diffuseColor.rgb, 0.42) * vec3(0.86, 0.78, 0.68);
+          diffuseColor.rgb *= 0.45 + texture2D(uWool, vMapUv * 7.0).g * 3.2;`
+              : 'diffuseColor.rgb = mix(vec3(grey), diffuseColor.rgb, 0.8) * 0.82;'
+          }
+        }`,
+      )
+      .replace(
+        '#include <normal_fragment_maps>',
+        /* glsl */ `#include <normal_fragment_maps>
+        ${
+          cloth
+            ? `{ vec2 weave = texture2D(uWeave, vMapUv * 7.0).xy * 2.0 - 1.0;
+        normal = normalize(normal + tbn * vec3(weave.x, -weave.y, 0.0) * 0.55); }`
+            : ''
+        }`,
+      );
   };
-  material.customProgramCacheKey = () => `edge-${strength}`;
+  material.customProgramCacheKey = () => `worn-${cloth}`;
 }

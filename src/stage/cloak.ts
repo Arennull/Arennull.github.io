@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { carve } from '../engine/letters';
 import type { Body } from './people';
+import type { Surface } from './surfaces';
 
 const COLS = 13;
 const ROWS = 11;
@@ -13,7 +14,7 @@ const FASTEST = 0.11;
 
 /** The madder cloak: a net of points that hang from the shoulders and mind the body. */
 export class Cloak {
-  readonly mesh: THREE.Mesh;
+  readonly mesh: THREE.Mesh<THREE.BufferGeometry, THREE.MeshStandardMaterial>;
   private readonly now = new Float32Array(COLS * ROWS * 3);
   private readonly before = new Float32Array(COLS * ROWS * 3);
   private readonly left: THREE.Object3D;
@@ -26,7 +27,7 @@ export class Cloak {
   private fresh = true;
   private readonly last = new THREE.Vector3();
 
-  constructor(body: Body) {
+  constructor(body: Body, wool: Surface) {
     this.left = body.bone('upperarm_l');
     this.right = body.bone('upperarm_r');
     this.neck = body.bone('neck_01');
@@ -59,14 +60,23 @@ export class Cloak {
     this.mesh = new THREE.Mesh(
       geometry,
       new THREE.MeshStandardMaterial({
-        map: cloth(),
+        map: cloth(wool.color.image as ImageBitmap),
+        normalMap: weave(wool.relief),
+        normalScale: new THREE.Vector2(0.8, -0.8),
         side: THREE.DoubleSide,
-        roughness: 0.94,
+        alphaTest: 0.5,
+        roughness: 1,
         metalness: 0,
       }),
     );
     this.mesh.frustumCulled = false;
     this.mesh.castShadow = this.mesh.receiveShadow = true;
+  }
+
+  /** The wool is its own: the rest goes with the scene. */
+  dispose() {
+    this.mesh.material.map?.dispose();
+    this.mesh.material.normalMap?.dispose();
   }
 
   /** After a jump in space the cloth begins again, hanging still. */
@@ -211,36 +221,61 @@ export class Cloak {
   }
 }
 
-/** Madder wool with a worn hem, and along it the letters of the valley in thread. */
-function cloth(): THREE.Texture {
+/** The threads of the wool, small on so much cloth. */
+function weave(relief: THREE.Texture): THREE.Texture {
+  const own = relief.clone();
+  own.repeat.set(3, 3);
+  return own;
+}
+
+/** Madder wool that has slept on the ground: faded, muddy at the hem, and torn there. */
+function cloth(wool: CanvasImageSource): THREE.Texture {
   const [w, h] = [512, 512];
   const canvas = document.createElement('canvas');
   [canvas.width, canvas.height] = [w, h];
   const pen = canvas.getContext('2d')!;
-  pen.fillStyle = '#7c3029';
-  pen.fillRect(0, 0, w, h);
   let seed = 7;
   const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
-  for (let i = 0; i < 5200; i++) {
-    const tall = random() < 0.5;
-    pen.fillStyle = random() < 0.5 ? 'rgba(48,14,14,0.13)' : 'rgba(196,110,84,0.1)';
-    pen.fillRect(random() * w, random() * h, tall ? 1.5 : 26, tall ? 26 : 1.5);
-  }
-  const wear = pen.createLinearGradient(0, h * 0.55, 0, h);
-  wear.addColorStop(0, 'rgba(58,40,30,0)');
-  wear.addColorStop(1, 'rgba(58,40,30,0.6)');
-  pen.fillStyle = wear;
+  pen.fillStyle = '#5c2722';
   pen.fillRect(0, 0, w, h);
-  pen.strokeStyle = 'rgba(217,196,150,0.85)';
+  pen.globalCompositeOperation = 'overlay';
+  pen.globalAlpha = 0.75;
+  for (let i = 0; i < 9; i++) pen.drawImage(wool, (i % 3) * 171, Math.floor(i / 3) * 171, 171, 171);
+  pen.globalAlpha = 1;
+  pen.globalCompositeOperation = 'source-over';
+  const stain = (x: number, y: number, r: number, ink: string) => {
+    const spot = pen.createRadialGradient(x, y, 0, x, y, r);
+    spot.addColorStop(0, ink);
+    spot.addColorStop(1, 'rgba(0,0,0,0)');
+    pen.fillStyle = spot;
+    pen.fillRect(x - r, y - r, r * 2, r * 2);
+  };
+  for (let i = 0; i < 60; i++)
+    stain(
+      random() * w,
+      random() * h,
+      30 + random() * 90,
+      random() < 0.6 ? 'rgba(18,10,9,0.28)' : 'rgba(120,92,78,0.12)',
+    );
+  const mud = pen.createLinearGradient(0, h * 0.5, 0, h);
+  mud.addColorStop(0, 'rgba(38,31,25,0)');
+  mud.addColorStop(1, 'rgba(38,31,25,0.85)');
+  pen.fillStyle = mud;
+  pen.fillRect(0, 0, w, h);
+  // The letters of the valley in old thread: they only show up close.
+  pen.strokeStyle = 'rgba(150,128,98,0.4)';
   pen.lineWidth = 3;
-  for (const y of [h - 66, h - 20]) {
+  [...'~*~*~*~*~*~*'].forEach((letter, i) => carve(pen, letter, 12 + i * 42, h - 92, 20, 26));
+  pen.globalCompositeOperation = 'destination-out';
+  pen.fillStyle = '#000';
+  for (let x = 0; x < w; x += 5 + random() * 9) {
+    const [deep, wide] = [8 + random() ** 3 * 74, 3 + random() * 9];
     pen.beginPath();
-    pen.moveTo(0, y);
-    pen.lineTo(w, y);
-    pen.stroke();
+    pen.moveTo(x - wide, h);
+    pen.lineTo(x + (random() - 0.5) * 6, h - deep);
+    pen.lineTo(x + wide, h);
+    pen.fill();
   }
-  pen.lineWidth = 3.2;
-  [...'~*~*~*~*~*~*'].forEach((letter, i) => carve(pen, letter, 12 + i * 42, h - 56, 20, 26));
   const texture = new THREE.CanvasTexture(canvas);
   texture.colorSpace = THREE.SRGBColorSpace;
   texture.anisotropy = 8;

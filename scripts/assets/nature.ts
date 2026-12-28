@@ -16,12 +16,6 @@ const OUT = `${CACHE}/build`;
 const io = new NodeIO().registerExtensions(ALL_EXTENSIONS);
 
 const MODELS: Record<string, string> = {
-  oak_a: 'CommonTree_1',
-  oak_b: 'CommonTree_3',
-  oak_c: 'CommonTree_5',
-  pine_a: 'Pine_1',
-  pine_b: 'Pine_3',
-  pine_c: 'Pine_5',
   bare: 'DeadTree_1',
   twisted: 'TwistedTree_1',
   bush: 'Bush_Common',
@@ -33,11 +27,9 @@ const MODELS: Record<string, string> = {
 };
 /** Material of the pack: what it is called here, and its textures. */
 const MATERIALS: Record<string, { name: string; map: string; normal?: string; cut?: boolean }> = {
-  Bark_NormalTree: { name: 'bark', map: 'bark', normal: 'bark_normal' },
   Bark_TwistedTree: { name: 'bark_twisted', map: 'bark_twisted', normal: 'bark_twisted_normal' },
   Bark_DeadTree: { name: 'bark_dead', map: 'bark_dead' },
   Leaves_NormalTree: { name: 'leaves_oak', map: 'leaves_oak', cut: true },
-  Leaves_Pine: { name: 'leaves_pine', map: 'leaves_pine', cut: true },
   Leaves_TwistedTree: { name: 'leaves_twisted', map: 'leaves_twisted', cut: true },
   Leaves: { name: 'herbs', map: 'herbs', cut: true },
   Flowers: { name: 'flowers', map: 'flowers', cut: true },

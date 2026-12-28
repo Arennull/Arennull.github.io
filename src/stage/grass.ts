@@ -16,10 +16,7 @@ export interface Meadow {
   thick: number;
 }
 
-/**
- * A clump: seven blades and, for the ones that flower, a head on a stalk. `uv.y` is how
- * high along the blade, `uv.x` is 1 in the parts of the flower.
- */
+/** A clump of seven blades. `uv.y` is how high along the blade. */
 function clump(): THREE.BufferGeometry {
   const positions: number[] = [];
   const uv: number[] = [];
@@ -27,13 +24,13 @@ function clump(): THREE.BufferGeometry {
   for (let blade = 0; blade < 7; blade++) {
     const turn = blade * 2.4;
     const out = 0.03 + (blade % 4) * 0.055;
-    const height = 0.24 + ((blade * 5) % 7) * 0.036;
+    const height = 0.19 + ((blade * 5) % 7) * 0.036;
     const lean = 0.07 + ((blade * 3) % 5) * 0.04;
     const [dx, dz] = [Math.cos(turn), Math.sin(turn)];
     const first = positions.length / 3;
     for (let level = 0; level < 4; level++) {
       const t = level / 3;
-      const width = 0.0165 * (1 - t * t * 0.8);
+      const width = 0.0085 * (1 - t * t * 0.8);
       const reach = out + lean * t * t;
       for (const s of level === 3 ? [0] : [-1, 1]) {
         positions.push(
@@ -47,19 +44,6 @@ function clump(): THREE.BufferGeometry {
     index.push(first, first + 1, first + 2, first + 1, first + 3, first + 2);
     index.push(first + 2, first + 3, first + 4, first + 3, first + 5, first + 4);
     index.push(first + 4, first + 5, first + 6);
-  }
-  for (const [x, z, h] of [
-    [0.05, 0.02, 0.4],
-    [-0.09, 0.07, 0.33],
-    [0.02, -0.1, 0.36],
-  ] as const) {
-    const first = positions.length / 3;
-    const r = 0.022;
-    positions.push(x - r, h, z, x + r, h, z, x, h + 0.016, z - r, x, h + 0.016, z + r);
-    positions.push(x, h - 0.02, z);
-    uv.push(1, 1, 1, 1, 1, 1, 1, 1, 1, 0.8);
-    index.push(first, first + 2, first + 1, first, first + 1, first + 3);
-    index.push(first, first + 3, first + 4, first + 1, first + 2, first + 4);
   }
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
@@ -100,16 +84,15 @@ export class Grass {
       noise,
       'grass',
       /* glsl */ `{
-        float up = uv.y, flower = uv.x;
+        float up = uv.y;
         float kind = aLook.y;
         float gone = distance(aRoot.xz, cameraPosition.xz);
         // It shrinks before it ends, so no edge is seen, and the far blades are wider.
         float whole = 1.0 - smoothstep(uReach * 0.55, uReach * 0.97, gone);
         float size = aLook.x * whole;
-        float tall = kind > 0.5 && kind < 1.5 ? 1.45 : 1.0;
+        float tall = kind > 0.5 ? 1.45 : 1.0;
         transformed *= vec3(size, size * tall, size);
-        transformed.xz *= 1.0 + smoothstep(12.0, 45.0, gone) * 0.9;
-        if (flower > 0.5 && kind < 1.5) transformed = vec3(0.0);
+        transformed.xz *= 1.0 + smoothstep(8.0, 40.0, gone) * 1.5;
         float s = sin(aRoot.w), c = cos(aRoot.w);
         transformed.xz = mat2(c, s, -s, c) * transformed.xz;
         vec3 root = aRoot.xyz;
@@ -124,13 +107,9 @@ export class Grass {
         transformed += root;
         vec3 foot = meadow(root.xz, aLook.w);
         float patchy = texture2D(uNoise, root.xz * 0.06).r;
-        vec3 tip = foot * 1.5 + vec3(0.05, 0.046, 0.012) * (0.3 + patchy * 1.7);
-        if (kind > 0.5 && kind < 1.5) tip = mix(tip, ${ink('#b39c62')}, 0.72);
+        vec3 tip = foot * 1.25 + vec3(0.03, 0.026, 0.012) * (0.2 + patchy * 1.6);
+        if (kind > 0.5) tip = mix(tip, ${ink('#8f7d58')}, 0.75);
         vTint = mix(foot * 0.62, tip, smoothstep(0.0, 1.0, up));
-        if (flower > 0.5) {
-          float hue = fract(aRoot.w * 3.7);
-          vTint = hue < 0.45 ? ${ink('#ece4cf')} : hue < 0.75 ? ${ink('#c9a7c4')} : ${ink('#e2bd57')};
-        }
         vUpward = up;
       }`,
       (shader) => {
@@ -157,7 +136,7 @@ export class Grass {
             {
               vec3 look = normalize(vAirWorld - cameraPosition);
               float against = pow(max(dot(look, ${SUN_GLSL}), 0.0), 3.0);
-              totalEmissiveRadiance += vTint * vUpward * (0.05 + against * 0.85);
+              totalEmissiveRadiance += vTint * vUpward * (0.01 + against * 0.4);
             }`,
           );
       },

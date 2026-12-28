@@ -34,7 +34,7 @@ export class Guardian {
   readonly marks: THREE.Vector3[];
 
   constructor(file: GLTF, repertoire: Repertoire, noise: THREE.Texture) {
-    this.body = new Body(file, repertoire, 0);
+    this.body = new Body(file, repertoire);
     this.body.root.scale.setScalar(TALL);
     this.bones = MARKS.map((name) => this.body.bone(name));
     this.marks = MARKS.map(() => new THREE.Vector3());

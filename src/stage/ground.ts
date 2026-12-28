@@ -14,9 +14,9 @@ vec3 meadow(vec2 p, float wood) {
   float big = texture2D(uNoise, p * 0.0043).r;
   float mid = texture2D(uNoise, p * 0.029).g;
   float low = texture2D(uNoise, p * 0.011 + 0.37).b;
-  vec3 c = mix(${ink('#4b5a35')}, ${ink('#7d8348')}, smoothstep(0.36, 0.66, big * 0.55 + mid * 0.45));
-  c = mix(c, ${ink('#8d7f4d')}, smoothstep(0.55, 0.74, low) * 0.6);
-  return mix(c, ${ink('#3c4a2f')}, wood * 0.65);
+  vec3 c = mix(${ink('#3b402c')}, ${ink('#5d5b3b')}, smoothstep(0.36, 0.66, big * 0.55 + mid * 0.45));
+  c = mix(c, ${ink('#746747')}, smoothstep(0.5, 0.72, low) * 0.7);
+  return mix(c, ${ink('#2c2f22')}, wood * 0.7);
 }`;
 
 /** Four kinds of ground, with their relief in the alpha channel. */
@@ -33,7 +33,7 @@ export async function loadGround(url: string): Promise<{ maps: GroundMaps; means
   const answer = await fetch(url);
   if (!answer.ok) throw new Error(`${url}: ${answer.status}`);
   const picture = await answer.blob();
-  const half = 512;
+  const half = 768;
   const corner = async (x: number, y: number) => {
     const bitmap = await createImageBitmap(picture, x * half, y * half, half, half, {
       premultiplyAlpha: 'none',
@@ -188,16 +188,16 @@ export function makeGround(
         gKind /= dot(gKind, vec4(1.0));
 
         vec3 green = meadow(p, vKind.z) * grass.rgb / mGrass;
-        vec3 brown = mix(${ink('#6e5846')}, ${ink('#84705a')}, mid.r) * earth.rgb / mEarth;
+        vec3 brown = mix(${ink('#4a3e34')}, ${ink('#5e5144')}, mid.r) * earth.rgb / mEarth;
         brown = mix(brown, brown * vec3(0.5, 0.52, 0.55), shore);
-        vec3 grey = mix(${ink('#6d706a')}, ${ink('#8a867b')}, mid.b) * rock.rgb / mRock;
+        vec3 grey = mix(${ink('#4b4d4a')}, ${ink('#65625a')}, mid.b) * rock.rgb / mRock;
         // Moss where the stone lies flat, and far woods as a darker cloth on the slopes.
-        grey = mix(grey, ${ink('#54613c')} * rock.a * 1.7, smoothstep(0.62, 0.86, vUp.y) * 0.55 * (1.0 - smoothstep(30.0, 60.0, vWorld.y)));
-        vec3 leaves = ${ink('#5b4a33')} * litter.rgb / mLitter;
+        grey = mix(grey, ${ink('#3c422c')} * rock.a * 1.7, smoothstep(0.62, 0.86, vUp.y) * 0.55 * (1.0 - smoothstep(30.0, 60.0, vWorld.y)));
+        vec3 leaves = ${ink('#46372a')} * litter.rgb / mLitter;
         diffuseColor.rgb = green * gKind.x + brown * gKind.y + grey * gKind.z + leaves * gKind.w;
         gRelief = dot(gKind, vec4(grass.a, earth.a, rock.a, litter.a));
         float far = smoothstep(105.0, 150.0, max(abs(p.x), abs(p.y)));
-        diffuseColor.rgb = mix(diffuseColor.rgb, ${ink('#2b3a30')} * (0.7 + fine.g * 0.6), far * vKind.z * (1.0 - stony) * 0.9);
+        diffuseColor.rgb = mix(diffuseColor.rgb, ${ink('#1f2723')} * (0.7 + fine.g * 0.6), far * vKind.z * (1.0 - stony) * 0.9);
         diffuseColor.rgb *= 0.72 + gRelief * 0.5;`,
       )
       .replace(
@@ -209,7 +209,7 @@ export function makeGround(
         /* glsl */ `{
           // The relief of the picture, turned into slopes by how fast it changes on screen.
           vec3 dx = dFdx(vWorld), dy = dFdy(vWorld);
-          float bump = gRelief * 0.055 * (1.0 - smoothstep(12.0, 45.0, distance(vWorld, cameraPosition)));
+          float bump = gRelief * 0.026 * (1.0 - smoothstep(12.0, 45.0, distance(vWorld, cameraPosition)));
           vec3 up = normalize(vUp);
           vec3 r1 = cross(dy, up), r2 = cross(up, dx);
           float det = dot(dx, r1);

@@ -10,7 +10,7 @@ import { format } from 'prettier';
 
 interface Source {
   id: string;
-  type: 'model' | 'animation' | 'audio' | 'music';
+  type: 'model' | 'animation' | 'audio' | 'music' | 'texture';
   title: string;
   author: string;
   page: string;
@@ -40,6 +40,7 @@ const KINDS: Record<Source['type'], string> = {
   animation: 'Animaciones',
   audio: 'Sonidos',
   music: 'Música',
+  texture: 'Fotografías de materiales',
 };
 /** npm may leave a package inside the one that asked for it. */
 const folder = (name: string) => {
@@ -85,7 +86,7 @@ for (const [type, title] of Object.entries(KINDS)) {
 }
 page += `## Hecho para este juego
 
-Puente, ruinas, baliza, taller, piedras grabadas y centinela (\`scripts/assets/blender/\`), con piezas y texturas CC0 de los paquetes de arriba. Terreno, río, hierba, cielo, niebla y letras se dibujan por código.
+Puente, ruinas, baliza, taller, piedras grabadas y centinela (\`scripts/assets/blender/\`), con piezas y texturas CC0 de los paquetes de arriba. Terreno, río, hierba, abetos, cielo, niebla y letras se dibujan por código.
 
 ## Programas incluidos
 

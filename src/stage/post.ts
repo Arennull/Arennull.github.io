@@ -35,7 +35,7 @@ void main() {
     float d2 = dot(v, v);
     sum += max(dot(v, n) - 0.03 - dist * 0.002, 0.0) / (d2 + 0.08) * step(d2, RADIUS * RADIUS * 2.5);
   }
-  float shade = clamp(1.0 - sum * 0.17, 0.0, 1.0);
+  float shade = clamp(1.0 - sum * 0.21, 0.0, 1.0);
   gl_FragColor = vec4(mix(shade, 1.0, smoothstep(45.0, 90.0, dist)), dist, 0.0, 1.0);
 }`;
 
@@ -81,13 +81,16 @@ void main() {
   #include <colorspace_fragment>
   vec3 c = gl_FragColor.rgb;
   float luma = dot(c, vec3(0.2126, 0.7152, 0.0722));
-  c = mix(vec3(luma), c, 1.02 - uHurt * 0.4);
+  // Greens and blues fade; what burns keeps its colour.
+  float warm = smoothstep(0.16, 0.45, c.r - max(c.g * 0.92, c.b));
+  c = mix(vec3(luma), c, mix(0.95, 1.2, warm) - uHurt * 0.4);
   // Cold in the shadows, straw in the light.
-  c += mix(vec3(-0.01, 0.002, 0.02), vec3(0.02, 0.008, -0.02), smoothstep(0.1, 0.8, luma));
-  c = mix(c, c * c * (3.0 - 2.0 * c), 0.24);
+  c += mix(vec3(-0.012, 0.0, 0.014), vec3(0.016, 0.006, -0.016), smoothstep(0.1, 0.7, luma));
+  c = clamp(c, 0.0, 1.0);
+  c = mix(c, c * c * (3.0 - 2.0 * c), 0.6);
   vec2 v = vUv - 0.5;
   float edge = dot(v, v);
-  c *= 1.0 - edge * 0.42;
+  c *= 1.0 - edge * 0.6;
   c = mix(c, vec3(0.3, 0.06, 0.05), uHurt * smoothstep(0.16, 0.5, edge) * 0.65);
   c += (fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453) - 0.5) / 255.0;
   gl_FragColor = vec4(c, 1.0);
@@ -109,7 +112,7 @@ export class Post {
   private readonly join: THREE.ShaderMaterial;
   private readonly grade: THREE.ShaderMaterial;
   private readonly quad = new FullScreenQuad();
-  private readonly bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), 0.34, 0.6, 1.1);
+  private readonly bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), 0.26, 0.7, 1.1);
   private readonly texel = new THREE.Vector2();
   private size = { width: 1, height: 1 };
   private look: PostLook = { samples: 4, shade: true, bloom: true };

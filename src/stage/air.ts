@@ -1,22 +1,21 @@
 import * as THREE from 'three';
 import { WORKSHOP, WORKSHOP_ROOM } from '../world/level';
 
-/** The light of the valley: an overcast evening, with the sun low between two clouds. */
+/** The light of the valley: a leaden evening, with one last low sun under the clouds. */
 export const PALETTE = {
-  fog: '#a1b3b7',
-  skyTop: '#64798a',
-  skyLow: '#d9c4a4',
-  sun: '#ffd2a0',
-  shade: '#5b6b7c',
-  above: '#b2c4d6',
-  below: '#6a5946',
-  water: '#426e76',
-  fire: '#ffa654',
+  fog: '#77838a',
+  skyTop: '#323d49',
+  skyLow: '#a89a86',
+  sun: '#f0c69c',
+  above: '#93a5b8',
+  below: '#3b342c',
+  water: '#2c4348',
+  fire: '#ff9440',
   rune: '#a7c9c4',
 } as const;
-export const SUN_DIR = new THREE.Vector3(-0.72, 0.4, -0.36).normalize();
-export const SUN_POWER = 3.1;
-export const AMBIENT = 1.85;
+export const SUN_DIR = new THREE.Vector3(-0.72, 0.3, -0.36).normalize();
+export const SUN_POWER = 3.2;
+export const AMBIENT = 1.3;
 
 const linear = (hex: string, times = 1) => new THREE.Color(hex).multiplyScalar(times);
 const vec3 = (r: number, g: number, b: number) =>
@@ -40,7 +39,7 @@ export const HAZE = /* glsl */ `
 vec3 hazeColor(vec3 dir, float dawn) {
   float s = max(dot(normalize(dir.xz + 1e-4), normalize(${SUN_GLSL}.xz)), 0.0);
   vec3 cool = mix(${ink(PALETTE.fog, 0.84)}, ${ink('#c9bda6', 0.95)}, dawn * 0.55);
-  return mix(cool, ${ink(PALETTE.skyLow, 1.08)}, s * s * s * 0.9);
+  return mix(cool, ${ink(PALETTE.skyLow, 1.0)}, s * s * s * 0.62);
 }
 #endif`;
 
@@ -137,10 +136,10 @@ export function makeSky(noise: THREE.Texture): THREE.Mesh {
         float cover = smoothstep(0.4 + uDawn * 0.07, 0.62, n);
         float sun = max(dot(d, ${SUN_GLSL}), 0.0);
         float edge = clamp((n - beyond) * 3.2 + 0.42, 0.0, 1.0);
-        vec3 dark = mix(${ink('#53616f', 1.0)}, ${ink('#7b7f86', 1.0)}, edge);
-        vec3 lit = mix(dark, ${ink('#f3c795', 1.25)}, clamp(edge * (0.25 + pow(sun, 2.5) * 1.1), 0.0, 1.0));
-        sky = mix(sky, lit, cover * 0.88);
-        sky += ${ink(PALETTE.sun)} * (pow(sun, 14.0) * 0.5 + pow(sun, 420.0) * 3.0) * (1.0 - cover * 0.72);
+        vec3 dark = mix(${ink('#28313a', 1.0)}, ${ink('#5f676f', 1.0)}, edge);
+        vec3 lit = mix(dark, ${ink('#c9a982', 1.0)}, clamp(edge * (0.25 + pow(sun, 2.5) * 1.1), 0.0, 1.0));
+        sky = mix(sky, lit, cover * 0.94);
+        sky += ${ink(PALETTE.sun)} * (pow(sun, 14.0) * 0.3 + pow(sun, 420.0) * 1.6) * (1.0 - cover * 0.72);
         sky = mix(hazeColor(d, uDawn), sky, smoothstep(0.0, 0.24, d.y));
         gl_FragColor = vec4(sky, 1.0);
       }`,

@@ -29,6 +29,7 @@ import { loadModels } from './models';
 import { Body, Repertoire } from './people';
 import { Plants } from './plants';
 import { Post } from './post';
+import { loadBough, loadSurfaces } from './surfaces';
 import { makeHammer, makeScabbard, makeSword } from './tools';
 import { makeWater } from './water';
 import { walker } from './wind';
@@ -95,7 +96,7 @@ const LOOKS: Record<Quality, Look> = {
 /** Lights that really shine, shared out among all the lamps of the valley. */
 const LIGHTS = 4;
 /** How thick the air is while the beacon is out. */
-const MIST = 0.0042;
+const MIST = 0.0036;
 const MODELS = ['structures', 'nature', 'traveller', 'mara', 'edric', 'sentinel', 'clips'] as const;
 
 /** What exists once everything has been loaded. */
@@ -130,6 +131,8 @@ class Theatre implements Stage {
   private readonly director: Director;
   private readonly late = new Late();
   private world: World | null = null;
+  /** What the materials do not let go of by themselves. */
+  private pictures: THREE.Texture[] = [];
   private look: Look = LOOKS.normal;
   private size = { width: 1, height: 1, ratio: 1 };
   private readonly off = new AbortController();
@@ -157,8 +160,8 @@ class Theatre implements Stage {
     renderer.setPixelRatio(1);
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = THREE.PCFShadowMap;
-    renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.04;
+    renderer.toneMapping = THREE.AgXToneMapping;
+    renderer.toneMappingExposure = 2.1;
     renderer.info.autoReset = false;
     canvas.addEventListener(
       'webglcontextlost',
@@ -185,10 +188,17 @@ class Theatre implements Stage {
 
   async load(report: (share: number) => void): Promise<void> {
     const base = `${import.meta.env.BASE_URL}assets/`;
-    const [files, pictures] = await Promise.all([
+    const [files, pictures, surfaces, bough] = await Promise.all([
       loadModels(`${base}models/`, MODELS, (share) => report(share * 0.7)),
       loadGround(`${base}textures/ground.webp`),
+      loadSurfaces(`${base}textures/`),
+      loadBough(`${base}textures/`),
     ]);
+    this.pictures = [
+      bough,
+      ...Object.values(pictures.maps),
+      ...Object.values(surfaces).flatMap(({ color, relief }) => [color, relief]),
+    ];
     const { scene, noise, valley } = this;
     const { field } = valley;
     // The metals have to reflect something: the very sky of the valley.
@@ -196,20 +206,20 @@ class Theatre implements Stage {
     const heaven = new THREE.Scene();
     heaven.add(makeSky(noise));
     scene.environment = maker.fromScene(heaven, 0.02, 0.1, 10).texture;
-    scene.environmentIntensity = 0.32;
+    scene.environmentIntensity = 0.24;
     maker.dispose();
 
-    const buildings = new Buildings(files.structures, field);
+    const buildings = new Buildings(files.structures, field, surfaces, noise);
     report(0.76);
-    const plants = new Plants(files.nature, valley.plants, field, noise);
+    const plants = new Plants(files.nature, valley.plants, field, noise, surfaces, bough);
     const grass = new Grass(field, noise);
     report(0.8);
     const repertoire = new Repertoire(files.clips);
-    const me = new Body(files.traveller, repertoire);
-    const mara = new Body(files.mara, repertoire);
-    const edric = new Body(files.edric, repertoire);
+    const me = new Body(files.traveller, repertoire, surfaces.cloth);
+    const mara = new Body(files.mara, repertoire, surfaces.cloth);
+    const edric = new Body(files.edric, repertoire, surfaces.cloth);
     const guardian = new Guardian(files.sentinel, repertoire, noise);
-    const cloak = new Cloak(me);
+    const cloak = new Cloak(me, surfaces.cloth);
     const sword = makeSword();
     const sheathed = makeScabbard();
     const inside = makeSword();
@@ -542,6 +552,8 @@ class Theatre implements Stage {
       o.geometry.dispose();
       for (const material of [o.material].flat() as THREE.Material[]) material.dispose();
     });
+    this.world?.cloak.dispose();
+    for (const picture of this.pictures) picture.dispose();
     this.scene.environment?.dispose();
     this.noise.dispose();
     this.post.dispose();

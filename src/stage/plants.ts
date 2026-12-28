@@ -5,6 +5,8 @@ import type { Plant, PlantId } from '../world/level';
 import { blow, swayInstance } from './wind';
 import { solidGeometry } from './models';
 import { pixels } from './pixels';
+import { growFir, isFir } from './fir';
+import { reliefNormals, type Surfaces } from './surfaces';
 
 interface Look {
   /** Leaves are grey in the file: the colour is given here. */
@@ -17,15 +19,15 @@ const LOOKS: Record<string, Look> = {
   bark: { tint: '#b9ab97' },
   bark_dead: { tint: '#a39b8e' },
   bark_twisted: { tint: '#a99a86' },
-  leaves_oak: { tint: '#76853f', leaf: true, glow: 0.16 },
-  leaves_pine: { tint: '#4d6c4a', leaf: true, glow: 0.08 },
-  leaves_twisted: { tint: '#8d8741', leaf: true, glow: 0.16 },
-  herbs: { tint: '#58594a', leaf: true, glow: 0.12 },
-  flowers: { tint: '#efe6d2', leaf: true, glow: 0.2 },
-  rocks: { tint: '#8f9088' },
+  leaves_oak: { tint: '#464730', leaf: true, glow: 0.04 },
+  needles: { tint: '#33372f', leaf: true, glow: 0.02 },
+  leaves_twisted: { tint: '#4f482f', leaf: true, glow: 0.04 },
+  herbs: { tint: '#3b3c2f', leaf: true, glow: 0.03 },
+  flowers: { tint: '#7d7565', leaf: true, glow: 0.03 },
+  rocks: { tint: '#5d5e59' },
 };
 /** Autumn has begun with some trees and not yet with the others. */
-const TURNING = ['#ffffff', '#ffffff', '#fff3c4', '#ffd98f', '#ffc07d', '#e9ffd0'].map(
+const TURNING = ['#ffffff', '#ffffff', '#f4ead0', '#e6d0a8', '#dcc0a0', '#e8eedc'].map(
   (hex) => new THREE.Color(hex),
 );
 const LOW: ReadonlySet<PlantId> = new Set(['bush', 'bush_flowers', 'fern']);
@@ -57,13 +59,20 @@ export class Plants {
   private readonly last = new THREE.Vector3(Infinity, 0, 0);
   private reach: Reach = { near: 34, shadow: 90, low: 80 };
 
-  constructor(file: GLTF, plants: readonly Plant[], field: Heightfield, noise: THREE.Texture) {
+  constructor(
+    file: GLTF,
+    plants: readonly Plant[],
+    field: Heightfield,
+    noise: THREE.Texture,
+    surfaces: Surfaces,
+    bough: THREE.Texture,
+  ) {
     file.scene.updateMatrixWorld(true);
     const materials = new Map<string, [THREE.Material, THREE.Material]>();
     const looks = (source: THREE.MeshStandardMaterial) => {
       const known = materials.get(source.name);
       if (known) return known;
-      const made = dress(source, noise);
+      const made = dress(source, noise, surfaces);
       materials.set(source.name, made);
       return made;
     };
@@ -71,7 +80,7 @@ export class Plants {
     for (const name of names) {
       const mine = plants.filter((p) => p.model === name);
       const batches = (node: string, casts: boolean): Batch[] => {
-        const root = file.scene.getObjectByName(node);
+        const root = isFir(node) ? growFir(node, bough) : file.scene.getObjectByName(node);
         if (!root) throw new Error(`nature.glb: ${node}`);
         const out: Batch[] = [];
         root.traverse((o) => {
@@ -102,7 +111,7 @@ export class Plants {
           dummy.rotation.set(0, at.turn, 0);
           dummy.scale.setScalar(at.size);
           dummy.updateMatrix();
-          const hue = name.startsWith('oak') || name === 'bush' ? Math.floor(grain * 6) : 0;
+          const hue = name === 'bush' ? Math.floor(grain * 6) : 0;
           return {
             matrix: dummy.matrix.clone(),
             at,
@@ -182,6 +191,7 @@ function brightness(map: THREE.Texture): number {
 function dress(
   source: THREE.MeshStandardMaterial,
   noise: THREE.Texture,
+  surfaces: Surfaces,
 ): [THREE.Material, THREE.Material] {
   const look = LOOKS[source.name];
   if (!look) throw new Error(`nature.glb: ${source.name}`);
@@ -204,13 +214,18 @@ function dress(
     alphaTest: look.leaf ? 0.4 : 0,
     side: THREE.DoubleSide,
   });
+  if (source.name.startsWith('bark')) {
+    material.map = surfaces.bark.color;
+    material.normalMap = surfaces.bark.relief;
+    material.normalScale.set(1, -1);
+  }
   if (source.name === 'rocks') return [material, depth];
   const trunk = '0.0028 * transformed.y * transformed.y';
   const body = look.leaf
     ? swayInstance(`${trunk} + 0.012 * step(transformed.y, 2.2) * transformed.y`, '0.03')
     : swayInstance(trunk, '0.0');
   blow(material, noise, `plant-${source.name}`, body, (shader) => {
-    if (!look.leaf) return;
+    if (!look.leaf) return reliefNormals(shader);
     shader.fragmentShader = shader.fragmentShader
       .replace(
         '#include <normal_fragment_begin>',
