@@ -7,7 +7,9 @@ import type { RubbingId } from '../game/story';
 import { inWorkshop, STRUCTURES, WORKSHOP, type Placed } from '../world/level';
 import type { Heightfield } from '../world/heightfield';
 import { clock, ink, PALETTE } from './air';
+import { made, type Kind } from './kinds';
 import { atRest, solidGeometry } from './models';
+import { clad, type SurfaceId, type Surfaces, type Wear } from './surfaces';
 
 /** A light that somebody lit. The nearest ones to the eye become real lights. */
 export interface Lamp {
@@ -53,11 +55,10 @@ function panelMaterial(id: PanelId, tall: number, glow: { value: number }) {
   );
   picture.flipY = false;
   picture.anisotropy = 8;
-  const material = new THREE.MeshStandardMaterial({
-    color: '#85867e',
-    roughness: 0.95,
-    map: picture,
-  });
+  const material = made(
+    new THREE.MeshStandardMaterial({ color: '#4b4c46', roughness: 0.95, map: picture }),
+    'stone',
+  );
   material.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, { uGlow: glow, uTime: clock });
     shader.fragmentShader = shader.fragmentShader
@@ -84,7 +85,7 @@ function panelMaterial(id: PanelId, tall: number, glow: { value: number }) {
 
 /** Glass with a fire behind it, that is never quite still. */
 function glowMaterial(): THREE.Material {
-  const material = new THREE.MeshBasicMaterial({ color: '#ffffff' });
+  const material = made(new THREE.MeshBasicMaterial({ color: '#ffffff' }), 'glow');
   material.onBeforeCompile = (shader) => {
     shader.uniforms.uTime = clock;
     shader.vertexShader = shader.vertexShader
@@ -99,7 +100,7 @@ function glowMaterial(): THREE.Material {
         float own = fract(sin(dot(room, vec3(12.9, 78.2, 37.7))) * 43758.5);
         float live = 0.88 + 0.12 * sin(uTime * (2.3 + own * 3.0) + own * 40.0) * sin(uTime * 7.1 + own * 9.0);
         float pane = 0.78 + 0.22 * sin(vWorld.y * 9.0 + own * 6.0) * sin((vWorld.x + vWorld.z) * 8.0);
-        diffuseColor.rgb = mix(${ink('#ff8a35', 1.5)}, ${ink('#ffc173', 2.3)}, own * 0.6 + 0.2) * live * pane;`,
+        diffuseColor.rgb = mix(${ink('#c4551a', 0.8)}, ${ink('#e8923f', 1.5)}, own * 0.6 + 0.2) * live * pane;`,
       );
   };
   return material;
@@ -116,7 +117,7 @@ export class Buildings {
   readonly hearth: THREE.Vector3;
   readonly fire: THREE.Vector3;
 
-  constructor(file: GLTF, field: Heightfield) {
+  constructor(file: GLTF, field: Heightfield, surfaces: Surfaces, noise: THREE.Texture) {
     file.scene.updateMatrixWorld(true);
     const materials = new Map<string, THREE.Material>();
     const piles = new Map<string, { name: string; parts: THREE.BufferGeometry[] }>();
@@ -132,7 +133,10 @@ export class Buildings {
         if (!(o instanceof THREE.Mesh)) return;
         const source = o.material as THREE.MeshStandardMaterial;
         if (!materials.has(source.name))
-          materials.set(source.name, source.name === 'window_glow' ? glow : rested(source));
+          materials.set(
+            source.name,
+            source.name === 'window_glow' ? glow : rested(source, surfaces, noise),
+          );
         const geometry = solidGeometry(o as THREE.Mesh, root);
         // Everything of one stuff is joined, and to be joined they must be alike.
         if (!geometry.getAttribute('uv'))
@@ -279,13 +283,48 @@ const lamp = (at: THREE.Vector3, power: number, reach: number): Lamp => ({
   live: 0.2,
 });
 
-function rested(source: THREE.MeshStandardMaterial): THREE.Material {
-  const copy = source.clone();
+/** What each stuff of the file is really made of. The pictures fit about two metres. */
+const STUFF: Record<string, [SurfaceId, Wear]> = {
+  block: ['block', { scale: 0.8, depth: 1.1, weather: 0.9 }],
+  stone: ['wall', { scale: 0.9, depth: 1.2, weather: 0.9 }],
+  ashlar: ['wall', { scale: 0.9, depth: 1.2, weather: 0.9 }],
+  rocktrim: ['block', { scale: 1.4, depth: 1.1, weather: 0.9 }],
+  plaster: ['plaster', { scale: 0.9, depth: 0.8, weather: 0.9 }],
+  wood: ['wood', { scale: 1.2, depth: 1, weather: 0.55 }],
+  furniture: ['plank', { scale: 0.8, depth: 1, weather: 0.2 }],
+  roof: ['slate', { scale: 1.3, depth: 1.2, weather: 0.6 }],
+  roof_moss: ['slate', { scale: 1.1, depth: 1.2, weather: 1 }],
+  iron: ['iron', { scale: 1, depth: 0.7, metal: 0.55 }],
+  iron_orn: ['iron', { scale: 1.4, depth: 0.7, metal: 0.55 }],
+};
+
+/** The letters each stuff is written with; what is not here is stone. */
+const MADE_OF: Partial<Record<string, Kind>> = {
+  wood: 'wood',
+  furniture: 'wood',
+  paint: 'wood',
+  props: 'wood',
+  roof: 'roof',
+  roof_moss: 'roof',
+  vine: 'leaf',
+};
+
+function rested(
+  source: THREE.MeshStandardMaterial,
+  surfaces: Surfaces,
+  noise: THREE.Texture,
+): THREE.Material {
+  const copy = made(source.clone(), MADE_OF[source.name] ?? 'stone');
+  copy.vertexColors = true;
+  const stuff = STUFF[source.name];
+  if (stuff) return clad(copy, surfaces[stuff[0]], noise, stuff[1]);
   copy.map = atRest(source.map);
   copy.normalMap = atRest(source.normalMap);
   copy.roughnessMap = atRest(source.roughnessMap);
   copy.metalnessMap = atRest(source.metalnessMap);
-  copy.vertexColors = true;
-  if (source.name === 'vine') copy.alphaTest = 0.4;
+  if (source.name === 'vine') {
+    copy.alphaTest = 0.4;
+    copy.color.set('#6d6a58');
+  }
   return copy;
 }

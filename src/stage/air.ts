@@ -1,22 +1,25 @@
 import * as THREE from 'three';
 import { WORKSHOP, WORKSHOP_ROOM } from '../world/level';
+import { kind } from './kinds';
 
-/** The light of the valley: an overcast evening, with the sun low between two clouds. */
+/** The light of the valley: a clear night, with the moon over the mountains of the west. */
 export const PALETTE = {
-  fog: '#a1b3b7',
-  skyTop: '#64798a',
-  skyLow: '#d9c4a4',
-  sun: '#ffd2a0',
-  shade: '#5b6b7c',
-  above: '#b2c4d6',
-  below: '#6a5946',
-  water: '#426e76',
-  fire: '#ffa654',
+  fog: '#23273f',
+  skyTop: '#0d0c1a',
+  skyLow: '#2f3557',
+  moon: '#d5defa',
+  above: '#8f9ccc',
+  fill: '#9fa6d8',
+  below: '#33303f',
+  fire: '#ff9440',
   rune: '#a7c9c4',
 } as const;
-export const SUN_DIR = new THREE.Vector3(-0.72, 0.4, -0.36).normalize();
-export const SUN_POWER = 3.1;
-export const AMBIENT = 1.85;
+export const MOON_DIR = new THREE.Vector3(-0.56, 0.46, -0.76).normalize();
+export const MOON_POWER = 3;
+export const AMBIENT = 1.1;
+/** From the other side, so that what turns its back on the moon can still be read. */
+export const FILL_DIR = new THREE.Vector3(0.5, 0.45, 0.8).normalize();
+export const FILL_POWER = 0.9;
 
 const linear = (hex: string, times = 1) => new THREE.Color(hex).multiplyScalar(times);
 const vec3 = (r: number, g: number, b: number) =>
@@ -26,21 +29,21 @@ export function ink(hex: string, times = 1): string {
   const c = linear(hex, times);
   return vec3(c.r, c.g, c.b);
 }
-export const SUN_GLSL = vec3(SUN_DIR.x, SUN_DIR.y, SUN_DIR.z);
+export const MOON_GLSL = vec3(MOON_DIR.x, MOON_DIR.y, MOON_DIR.z);
 
 /** Seconds, for everything that sways or flows. */
 export const clock = { value: 0 };
-/** From 0 to 1: how much the beacon has changed the evening. */
+/** From 0 to 1: how much the beacon has changed the night. */
 export const dawn = { value: 0 };
 
-/** Colour of the far air by direction: cool, and warm towards the sun. */
+/** Colour of the far air by direction: paler towards the moon, and warm once the beacon burns. */
 export const HAZE = /* glsl */ `
 #ifndef HAZE
 #define HAZE
 vec3 hazeColor(vec3 dir, float dawn) {
-  float s = max(dot(normalize(dir.xz + 1e-4), normalize(${SUN_GLSL}.xz)), 0.0);
-  vec3 cool = mix(${ink(PALETTE.fog, 0.84)}, ${ink('#c9bda6', 0.95)}, dawn * 0.55);
-  return mix(cool, ${ink(PALETTE.skyLow, 1.08)}, s * s * s * 0.9);
+  float s = max(dot(normalize(dir.xz + 1e-4), normalize(${MOON_GLSL}.xz)), 0.0);
+  vec3 cool = mix(${ink(PALETTE.fog)}, ${ink('#5a4652')}, dawn * 0.5);
+  return mix(cool, ${ink(PALETTE.skyLow)}, s * s * s * 0.7);
 }
 #endif`;
 
@@ -82,7 +85,7 @@ export function installAir(): void {
     vec2 drift = vec2(fogColor.g * 0.012, 0.0);
     float wisps = 0.3 + 1.5 * airNoise(world.xz * vec2(0.07, 0.16) - drift) * airNoise(world.xz * 0.23 + 7.0 - drift * 2.0);
     float mist = exp(-across * across) * exp(-max(world.y - 0.25, 0.0) / 1.4) * wisps;
-    optical += mist * min(dist, 60.0) * 0.02 * (1.0 - 0.6 * fogColor.r);
+    optical += mist * min(dist, 60.0) * 0.009 * (1.0 - 0.6 * fogColor.r);
     return 1.0 - exp(-optical);
   }
 #endif`;
@@ -121,28 +124,33 @@ export function makeSky(noise: THREE.Texture): THREE.Mesh {
       uniform float uTime, uDawn;
       varying vec3 vDir;
       ${HAZE}
-      float clouds(vec2 uv) {
-        return texture2D(uNoise, uv * 0.055 + vec2(uTime * 0.0006, 0.0)).r * 0.5
-             + texture2D(uNoise, uv * vec2(0.13, 0.17) - vec2(uTime * 0.001, 0.1)).g * 0.32
-             + texture2D(uNoise, uv * 0.41 + 0.3).b * 0.18;
-      }
+      float chance(vec3 p) { return fract(sin(dot(p, vec3(127.1, 311.7, 74.7))) * 43758.5453); }
       void main() {
         vec3 d = normalize(vDir);
-        float up = max(d.y, 0.0);
-        vec3 sky = mix(${ink(PALETTE.skyLow, 1.05)}, ${ink(PALETTE.skyTop, 1.1)}, smoothstep(0.0, 0.5, up));
-        vec2 uv = d.xz / (up + 0.16);
-        float n = clouds(uv);
-        // Lit from the side of the sun: the cloud there is thinner than here.
-        float beyond = clouds(uv + normalize(${SUN_GLSL}.xz) * 0.55);
-        float cover = smoothstep(0.4 + uDawn * 0.07, 0.62, n);
-        float sun = max(dot(d, ${SUN_GLSL}), 0.0);
-        float edge = clamp((n - beyond) * 3.2 + 0.42, 0.0, 1.0);
-        vec3 dark = mix(${ink('#53616f', 1.0)}, ${ink('#7b7f86', 1.0)}, edge);
-        vec3 lit = mix(dark, ${ink('#f3c795', 1.25)}, clamp(edge * (0.25 + pow(sun, 2.5) * 1.1), 0.0, 1.0));
-        sky = mix(sky, lit, cover * 0.88);
-        sky += ${ink(PALETTE.sun)} * (pow(sun, 14.0) * 0.5 + pow(sun, 420.0) * 3.0) * (1.0 - cover * 0.72);
-        sky = mix(hazeColor(d, uDawn), sky, smoothstep(0.0, 0.24, d.y));
-        gl_FragColor = vec4(sky, 1.0);
+        vec3 sky = mix(hazeColor(d, uDawn), ${ink(PALETTE.skyTop)}, smoothstep(0.0, 0.32, d.y));
+        vec2 uv = d.xz / (max(d.y, 0.0) + 0.16);
+        float cloud = texture2D(uNoise, uv * vec2(0.05, 0.09) + vec2(uTime * 0.0008, 0.0)).r * 0.6
+                    + texture2D(uNoise, uv * vec2(0.17, 0.23) - vec2(uTime * 0.0012, 0.1)).g * 0.4;
+        float veil = smoothstep(0.5, 0.72, cloud) * smoothstep(0.02, 0.2, d.y);
+        float near = max(dot(d, ${MOON_GLSL}), 0.0);
+        sky += ${ink(PALETTE.skyLow)} * veil * (0.5 + pow(near, 6.0) * 2.4);
+        sky += ${ink(PALETTE.moon)} * pow(near, 60.0) * 0.12;
+
+        // Few stars, and as many small ones as the letters let through.
+        vec3 grid = d * 46.0, box = floor(grid);
+        float own = chance(box);
+        vec3 place = box + 0.3 + 0.4 * vec3(chance(box + 1.0), chance(box + 2.0), chance(box + 3.0));
+        float star = 1.0 - smoothstep(0.02, 0.12, length(grid - place));
+        star *= step(0.9, own) * (0.3 + 7.0 * (own - 0.9) * (0.75 + 0.25 * sin(uTime * 1.7 + own * 900.0)));
+        sky += ${ink(PALETTE.moon, 0.3)} * star * (1.0 - veil * 0.8) * smoothstep(0.04, 0.2, d.y);
+
+        // The moon, with its seas.
+        float disc = smoothstep(0.99755, 0.99785, near);
+        vec3 side = normalize(cross(${MOON_GLSL}, vec3(0.0, 1.0, 0.0)));
+        vec2 face = vec2(dot(d, side), d.y - ${MOON_GLSL}.y) * 7.0;
+        float seas = smoothstep(0.4, 0.62, texture2D(uNoise, face * 0.6 + 0.2).r);
+        sky = mix(sky, ${ink(PALETTE.moon)} * mix(1.0, 0.34, seas), disc);
+        gl_FragColor = vec4(sky, ${kind('sky')});
       }`,
   });
   const sky = new THREE.Mesh(new THREE.SphereGeometry(1, 32, 16), material);

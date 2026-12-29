@@ -111,6 +111,13 @@ export const STRUCTURES: readonly Placed[] = [
 /** Inside the workshop: from its middle, across and towards the door. */
 export const inWorkshop = (u: number, v: number) => fromBox(WORKSHOP, u, v);
 export const WORKSHOP_ROOM = { w: 8, d: 6, ceiling: 3.6 } as const;
+export const WORKSHOP_DOOR = inWorkshop(0, WORKSHOP_ROOM.d / 2);
+/** The doors of the neighbours, which stay shut but are lived behind. */
+export const HOME_DOORS: readonly { x: number; z: number }[] = STRUCTURES.flatMap((house) => {
+  if (house.model === 'house_a') return [fromBox(house, 0, 3)];
+  if (house.model === 'house_c') return [fromBox(house, -1.55, 3)];
+  return house.model === 'house_b' ? [fromBox(house, -3, 2.8)] : [];
+});
 
 export const NPCS: Record<NpcId, { x: number; z: number; yaw: number }> = {
   // Headings: 0 is north and it grows to the east.
@@ -178,9 +185,6 @@ export function surfaceAt(x: number, z: number, ground: number, bridge: boolean)
 }
 
 export type PlantId =
-  | 'oak_a'
-  | 'oak_b'
-  | 'oak_c'
   | 'pine_a'
   | 'pine_b'
   | 'pine_c'
@@ -202,9 +206,6 @@ export interface Plant {
 
 /** Radius of the trunk or the stone, for a plant of size 1. Zero can be walked through. */
 export const THICK: Record<PlantId, number> = {
-  oak_a: 0.5,
-  oak_b: 0.42,
-  oak_c: 0.42,
   pine_a: 0.36,
   pine_b: 0.32,
   pine_c: 0.4,
@@ -281,8 +282,11 @@ export function growPlants(): Plant[] {
     if (!roomy(x, z, 3.4 - wood)) continue;
     // Pines climb; broad leaves keep to the low ground. A dead tree now and then.
     const pine = next() < 0.18 + smoothstep(48, 92, Math.max(-x, -z)) * 0.75;
-    const model = next() < 0.045 ? 'bare' : pick(pine ? PINES : OAKS);
-    plant(model, x, z, (pine ? 0.95 : 0.8) + next() * 0.75);
+    const model = next() < 0.045 ? 'bare' : pick(PINES);
+    // The broad trees have died standing, or firs have taken their place.
+    const fate = Math.abs(x * 13.7 + z * 5.3) % 1;
+    const now = pine ? model : fate < 0.6 ? 'bare' : PINES[Math.floor(fate * 97) % 3]!;
+    plant(now, x, z, (pine ? 0.95 : 0.8) + next() * 0.75);
     planted++;
   }
   for (let tries = 0, planted = 0; tries < 6000 && planted < 420; tries++) {
@@ -314,7 +318,6 @@ export function growPlants(): Plant[] {
   }
   return out;
 }
-const OAKS = ['oak_a', 'oak_b', 'oak_c'] as const;
 const PINES = ['pine_a', 'pine_b', 'pine_c'] as const;
 const ROCKS = ['rock_a', 'rock_b', 'rock_c'] as const;
 
@@ -323,8 +326,8 @@ export interface Tuft {
   z: number;
   turn: number;
   size: number;
-  /** 0 is meadow grass, 1 dry wisps, 2 flowers. */
-  kind: 0 | 1 | 2;
+  /** 0 is meadow grass, 1 dry wisps. */
+  kind: 0 | 1;
 }
 
 /** Grass by the square: near ones are drawn thick, far ones not at all. */
@@ -354,12 +357,7 @@ export function growGrass(cx: number, cz: number, side: number, density: number)
       z,
       turn,
       size: 0.6 + size * 0.75,
-      kind:
-        kind < 0.05
-          ? 2
-          : kind < 0.05 + 0.4 * smoothstep(0.45, 0.7, noise(x * 0.07 + 5, z * 0.07))
-            ? 1
-            : 0,
+      kind: kind < 0.4 * smoothstep(0.45, 0.7, noise(x * 0.07 + 5, z * 0.07)) ? 1 : 0,
     });
   }
   return out;

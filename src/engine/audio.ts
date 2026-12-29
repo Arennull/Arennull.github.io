@@ -23,6 +23,23 @@ export interface Place {
   y: number;
   z: number;
 }
+/** What gives a sound back: the walls of a room, ruins, trees, or the far side of the valley. */
+export type Echo = 'room' | 'ruins' | 'trees' | 'valley';
+/** Where a sound is made. Walls stand between the inside and the outside. */
+type Side = 'inside' | 'outside';
+
+/** Seconds of tail, how loud, how much of the treble survives, and seconds of first answer. */
+const ECHOES: Record<Echo, { tail: number; gain: number; bright: number; far: number }> = {
+  room: { tail: 1.1, gain: 0.45, bright: 0.5, far: 0.006 },
+  ruins: { tail: 2.8, gain: 0.3, bright: 0.32, far: 0.03 },
+  trees: { tail: 0.9, gain: 0.14, bright: 0.2, far: 0.05 },
+  valley: { tail: 3.4, gain: 0.2, bright: 0.14, far: 0.42 },
+};
+/** Hertz that go through a wall. */
+const WALL = { inside: 620, outside: 700 };
+const OPEN = 20_000;
+/** Milliseconds until an echo that is fading can no longer be heard. */
+const LET_GO = 4000;
 
 /** Sounds at once, at most: the oldest gives way. */
 const VOICES = 28;
@@ -39,7 +56,13 @@ export class Audio {
   private readonly buses: Record<Mix, GainNode> | null = null;
   /** What comes from outside goes through here, to be muffled indoors. */
   private readonly outside: BiquadFilterNode | null = null;
-  private readonly hall: GainNode | null = null;
+  /** And this is what sounds inside, heard through the door from the street. */
+  private readonly inside: BiquadFilterNode | null = null;
+  private readonly within: GainNode | null = null;
+  private readonly echoes: Partial<Record<Echo, { send: GainNode; walls: ConvolverNode }>> = {};
+  private echoing: Echo | null = null;
+  private hiss: AudioBuffer | null = null;
+  private ear: Place = { x: 0, y: 0, z: 0 };
   private readonly buffers = new Map<string, Promise<AudioBuffer | null>>();
   /** The music, still packed: unpacked it would take two hundred megabytes. */
   private readonly packed = new Map<string, Promise<ArrayBuffer>>();
@@ -75,8 +98,14 @@ export class Audio {
     const loud = new GainNode(ctx, { gain: 2.5 });
     loud.connect(limiter);
     const master = bus(loud);
-    this.outside = new BiquadFilterNode(ctx, { type: 'lowpass', frequency: 20000, Q: 0.3 });
-    this.outside.connect(master);
+    const wall = () => {
+      const filter = new BiquadFilterNode(ctx, { type: 'lowpass', frequency: OPEN, Q: 0.3 });
+      filter.connect(master);
+      return filter;
+    };
+    this.outside = wall();
+    this.inside = wall();
+    this.within = bus(this.inside);
     this.buses = {
       master,
       music: bus(master),
@@ -84,17 +113,45 @@ export class Audio {
       effects: bus(master),
       interface: bus(master),
     };
-    // A short stone room, made of noise that dies away.
-    const reverb = ctx.createConvolver();
-    const room = ctx.createBuffer(2, ctx.sampleRate * 1.6, ctx.sampleRate);
-    for (let channel = 0; channel < 2; channel++) {
-      const data = room.getChannelData(channel);
-      for (let i = 0; i < data.length; i++)
-        data[i] = (Math.random() * 2 - 1) * Math.exp((-5.5 * i) / data.length) * 0.5;
+    for (const echo of Object.keys(ECHOES) as Echo[]) {
+      const send = new GainNode(ctx, { gain: 0 });
+      this.buses.effects.connect(send);
+      this.inside.connect(send);
+      const walls = new ConvolverNode(ctx, { buffer: this.answer(echo) });
+      walls.connect(master);
+      this.echoes[echo] = { send, walls };
     }
-    reverb.buffer = room;
-    this.hall = new GainNode(ctx, { gain: 0 });
-    this.buses.effects.connect(this.hall).connect(reverb).connect(master);
+    this.hiss = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate);
+    const noise = this.hiss.getChannelData(0);
+    for (let i = 0; i < noise.length; i++) noise[i] = Math.random() * 2 - 1;
+  }
+
+  /** What a place gives back to a clap: a few clear answers, and noise that dies away. */
+  private answer(echo: Echo): AudioBuffer {
+    const ctx = this.ctx!;
+    const { tail, bright, far } = ECHOES[echo];
+    const rate = ctx.sampleRate;
+    const answer = ctx.createBuffer(2, Math.ceil(rate * (far + tail)), rate);
+    for (let channel = 0; channel < 2; channel++) {
+      const data = answer.getChannelData(channel);
+      const first = Math.floor(far * rate);
+      let dull = 0;
+      for (let i = first; i < data.length; i++) {
+        const age = (i - first) / (tail * rate);
+        // The treble is the first to go.
+        dull += (Math.random() * 2 - 1 - dull) * (bright * (1 - age) + 0.02);
+        data[i] = dull * Math.exp(-6.2 * age);
+      }
+      for (const [at, level] of [
+        [1, 0.5],
+        [1.7, 0.3],
+        [2.6, 0.18],
+      ] as const) {
+        const i = Math.floor(first * at * (channel ? 1.07 : 1));
+        for (let k = 0; k < 40 && i + k < data.length; k++) data[i + k]! += level * (1 - k / 40);
+      }
+    }
+    return answer;
   }
 
   async load(): Promise<void> {
@@ -158,18 +215,40 @@ export class Audio {
     for (const mix of Object.keys(this.buses) as Mix[]) {
       const level = mix === 'master' && muted ? 0 : volume[mix] ** 2;
       this.buses[mix].gain.setTargetAtTime(level, this.ctx.currentTime, 0.04);
+      if (mix === 'ambience') this.within?.gain.setTargetAtTime(level, this.ctx.currentTime, 0.04);
     }
   }
 
-  /** 0 in the open, 1 between four walls. */
-  indoors(share: number) {
-    if (!this.ctx || !this.outside || !this.hall) return;
+  /** Which side of the walls one is on, and how much comes in by the door: from 0 to 1. */
+  walls(side: Side, door: number) {
+    if (!this.ctx || !this.outside || !this.inside) return;
     const t = this.ctx.currentTime;
-    this.outside.frequency.setTargetAtTime(share > 0.5 ? 620 : 20000, t, 0.25);
-    this.hall.gain.setTargetAtTime(share * 0.5, t, 0.25);
+    const through = (shut: number) => shut * (9000 / shut) ** door;
+    this.outside.frequency.setTargetAtTime(
+      side === 'inside' ? through(WALL.outside) : OPEN,
+      t,
+      0.2,
+    );
+    this.inside.frequency.setTargetAtTime(side === 'inside' ? OPEN : through(WALL.inside), t, 0.2);
+  }
+
+  /** What answers to the sounds from now on. */
+  echo(echo: Echo | null) {
+    if (!this.ctx || echo === this.echoing) return;
+    this.echoing = echo;
+    for (const [name, { send, walls }] of Object.entries(this.echoes)) {
+      if (name === echo) send.connect(walls);
+      send.gain.setTargetAtTime(name === echo ? ECHOES[echo].gain : 0, this.ctx.currentTime, 0.5);
+    }
+    // An echo costs as long as it is fed, even with silence: those left behind are let go.
+    setTimeout(() => {
+      for (const [name, { send }] of Object.entries(this.echoes))
+        if (name !== this.echoing) send.disconnect();
+    }, LET_GO);
   }
 
   hear(at: Place, yaw: number) {
+    this.ear = at;
     const listener = this.ctx?.listener;
     if (!listener || !this.ctx) return;
     const [fx, fz] = [Math.sin(yaw), -Math.cos(yaw)];
@@ -226,6 +305,7 @@ export class Audio {
       mix?: Mix;
       near?: number;
       delay?: number;
+      side?: Side;
     } = {},
   ) {
     const files = this.list?.shots[name];
@@ -236,7 +316,14 @@ export class Audio {
   private async start(
     file: string,
     mix: Mix,
-    o: { at?: Place; gain?: number; rate?: number; near?: number; delay?: number },
+    o: {
+      at?: Place;
+      gain?: number;
+      rate?: number;
+      near?: number;
+      delay?: number;
+      side?: Side;
+    },
   ) {
     const { ctx, buses } = this;
     if (!ctx || !buses || ctx.state !== 'running') return;
@@ -245,8 +332,9 @@ export class Audio {
     const source = new AudioBufferSourceNode(ctx, { buffer, playbackRate: o.rate ?? 1 });
     const gain = new GainNode(ctx, { gain: o.gain ?? 1 });
     source.connect(gain);
-    if (o.at) gain.connect(this.panner(o.at, o.near ?? 3, 120)).connect(buses[mix]);
-    else gain.connect(buses[mix]);
+    const out = o.side === 'inside' ? this.within! : buses[mix];
+    if (o.at) this.afar(gain, o.at, o.near ?? 3).connect(out);
+    else gain.connect(out);
     this.voices.add(source);
     source.onended = () => {
       this.voices.delete(source);
@@ -256,8 +344,19 @@ export class Audio {
     source.start(ctx.currentTime + (o.delay ?? 0));
   }
 
+  /** Put in its place, and with less treble the farther it is: the air keeps it. */
+  private afar(sound: AudioNode, at: Place, near: number): AudioNode {
+    const away = Math.hypot(at.x - this.ear.x, at.y - this.ear.y, at.z - this.ear.z);
+    const air = new BiquadFilterNode(this.ctx!, {
+      type: 'lowpass',
+      frequency: Math.max(700, 18_000 * Math.exp(-away / 28)),
+      Q: 0.3,
+    });
+    return sound.connect(air).connect(this.panner(at, near, 120));
+  }
+
   /** Raises or lowers something that always sounds: wind, river, fire. */
-  bed(name: string, level: number, at?: Place, near = 4) {
+  bed(name: string, level: number, at?: Place, near = 4, side: Side = 'outside') {
     const loop = this.list?.beds[name];
     const { ctx, buses } = this;
     if (!ctx || !buses || !loop) return;
@@ -271,8 +370,9 @@ export class Audio {
       };
       bed = made;
       this.beds.set(name, made);
-      if (made.panner) made.gain.connect(made.panner).connect(buses.ambience);
-      else made.gain.connect(buses.ambience);
+      const out = side === 'inside' ? this.within! : buses.ambience;
+      if (made.panner) made.gain.connect(made.panner).connect(out);
+      else made.gain.connect(out);
       void this.buffer(loop.file).then((buffer) => {
         if (buffer) this.looping(buffer, loop).connect(made.gain);
       });
@@ -356,8 +456,54 @@ export class Audio {
     }
   }
 
+  /**
+   * Air that brushes past something: cloth, or stone when it is narrow and slow. `narrow`
+   * makes it whistle.
+   */
+  brush(o: { pitch: number; seconds: number; gain: number; narrow?: number; at?: Place }) {
+    const { ctx, buses } = this;
+    if (!ctx || !buses || !this.hiss || ctx.state !== 'running') return;
+    const t = ctx.currentTime;
+    const source = new AudioBufferSourceNode(ctx, { buffer: this.hiss, loop: true });
+    const band = new BiquadFilterNode(ctx, {
+      type: 'bandpass',
+      frequency: o.pitch * 0.8,
+      Q: o.narrow ?? 0.8,
+    });
+    band.frequency.linearRampToValueAtTime(o.pitch, t + o.seconds * 0.45);
+    band.frequency.linearRampToValueAtTime(o.pitch * 0.75, t + o.seconds);
+    const out = new GainNode(ctx, { gain: 0 });
+    out.gain.setValueAtTime(0, t);
+    out.gain.linearRampToValueAtTime(o.gain, t + o.seconds * 0.4);
+    out.gain.linearRampToValueAtTime(0, t + o.seconds);
+    source.connect(band).connect(out);
+    if (o.at) this.afar(out, o.at, 6).connect(buses.effects);
+    else out.connect(buses.effects);
+    source.start(t, Math.random() * 1.5);
+    source.stop(t + o.seconds);
+  }
+
+  /** A drop that falls in deep water. */
+  drip(at: Place, gain: number) {
+    const { ctx, buses } = this;
+    if (!ctx || !buses || ctx.state !== 'running') return;
+    const t = ctx.currentTime;
+    const pitch = 620 + Math.random() * 420;
+    const drop = new OscillatorNode(ctx, { frequency: pitch });
+    drop.frequency.setValueAtTime(pitch, t);
+    drop.frequency.exponentialRampToValueAtTime(pitch * 2.1, t + 0.09);
+    const out = new GainNode(ctx, { gain: 0 });
+    out.gain.setValueAtTime(0, t);
+    out.gain.linearRampToValueAtTime(gain, t + 0.004);
+    out.gain.exponentialRampToValueAtTime(0.0001, t + 0.16);
+    drop.connect(out);
+    this.afar(out, at, 2).connect(buses.effects);
+    drop.start(t);
+    drop.stop(t + 0.2);
+  }
+
   /** A blow on a big skin drum. */
-  drum(pitch: number, gain: number, delay = 0) {
+  drum(pitch: number, gain: number, delay = 0, mix: Mix = 'music') {
     const { ctx, buses } = this;
     if (!ctx || !buses || ctx.state !== 'running') return;
     const t = ctx.currentTime + delay;
@@ -367,7 +513,7 @@ export class Audio {
     const skin = new OscillatorNode(ctx, { frequency: pitch * 2.2 });
     skin.frequency.setValueAtTime(pitch * 2.2, t);
     skin.frequency.exponentialRampToValueAtTime(pitch, t + 0.09);
-    skin.connect(out).connect(buses.music);
+    skin.connect(out).connect(buses[mix]);
     skin.start(t);
     skin.stop(t + 0.75);
   }

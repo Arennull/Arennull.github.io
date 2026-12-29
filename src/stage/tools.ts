@@ -1,19 +1,14 @@
 import * as THREE from 'three';
+import { made } from './kinds';
 
 /** What people carry in their hands, made here. Everything points up, held at the origin. */
 
-const steel = new THREE.MeshStandardMaterial({
-  color: '#9da5a8',
-  roughness: 0.36,
-  metalness: 0.85,
-});
-const bronze = new THREE.MeshStandardMaterial({
-  color: '#8d6a3b',
-  roughness: 0.45,
-  metalness: 0.8,
-});
-const leather = new THREE.MeshStandardMaterial({ color: '#4a3021', roughness: 0.9 });
-const wood = new THREE.MeshStandardMaterial({ color: '#7b5a3a', roughness: 0.85 });
+const stuff = (color: string, roughness: number, metalness = 0) =>
+  made(new THREE.MeshStandardMaterial({ color, roughness, metalness }), 'people');
+const steel = stuff('#9da5a8', 0.36, 0.85);
+const bronze = stuff('#8d6a3b', 0.45, 0.8);
+const leather = stuff('#4a3021', 0.9);
+const wood = stuff('#7b5a3a', 0.85);
 
 function joined(...parts: THREE.Mesh[]): THREE.Group {
   const group = new THREE.Group();

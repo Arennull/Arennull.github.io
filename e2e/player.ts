@@ -87,7 +87,9 @@ export class Player {
       if (now < near) break;
       if (now < far - 0.3) [far, better] = [now, Date.now()];
       if (Date.now() - better > 6000)
-        throw new Error(`Parado en ${me.x.toFixed(1)}, ${me.z.toFixed(1)} camino de ${x}, ${z}`);
+        throw new Error(
+          `Parado en ${me.x.toFixed(1)}, ${me.z.toFixed(1)} camino de ${x}, ${z}, con ${[...this.held].join('+')}`,
+        );
       const turn = heading(x - me.x, z - me.z) - camera.yaw;
       const way = WAYS[((Math.round(turn / (Math.PI / 4)) % 8) + 8) % 8]!;
       await this.hold(now > 5 ? ['Shift', ...way] : way);

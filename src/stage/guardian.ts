@@ -4,6 +4,7 @@ import { ALPHABET, ATLAS, carveAtlas } from '../engine/letters';
 import type { Session } from '../game/session';
 import { sentinelAct, sentinelGlow } from '../world/acting';
 import { clock, ink, PALETTE } from './air';
+import { made } from './kinds';
 import { Body, type Repertoire } from './people';
 
 const MARKS = [
@@ -34,7 +35,7 @@ export class Guardian {
   readonly marks: THREE.Vector3[];
 
   constructor(file: GLTF, repertoire: Repertoire, noise: THREE.Texture) {
-    this.body = new Body(file, repertoire, 0);
+    this.body = new Body(file, repertoire);
     this.body.root.scale.setScalar(TALL);
     this.bones = MARKS.map((name) => this.body.bone(name));
     this.marks = MARKS.map(() => new THREE.Vector3());
@@ -49,7 +50,7 @@ export class Guardian {
 
   private dress(source: THREE.MeshStandardMaterial, letters: THREE.Texture, noise: THREE.Texture) {
     const kind = source.name;
-    const material = source.clone();
+    const material = made(source.clone(), kind === 'sentinel_stone' ? 'people' : 'glow');
     material.onBeforeCompile = (shader) => {
       Object.assign(shader.uniforms, {
         uTime: clock,

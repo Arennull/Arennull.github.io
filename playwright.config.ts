@@ -8,6 +8,8 @@ const chromium = ['1260', '1255', '1243']
       `${process.env.LOCALAPPDATA}/ms-playwright/chromium-${build}/chrome-win64/chrome.exe`,
   )
   .find((path) => existsSync(path));
+/** Out of sight, so that whoever uses the computer and the player do not get in each other's way. */
+const headless = Boolean(process.env.E2E_HEADLESS);
 const desktop = { viewport: { width: 1280, height: 720 }, deviceScaleFactor: 1 };
 
 export default defineConfig({
@@ -35,7 +37,7 @@ export default defineConfig({
       use: {
         ...devices['Desktop Chrome'],
         ...desktop,
-        headless: false,
+        headless,
         launchOptions: {
           executablePath: chromium,
           args: [
@@ -47,7 +49,7 @@ export default defineConfig({
         },
       },
     },
-    { name: 'firefox', use: { ...devices['Desktop Firefox'], ...desktop, headless: false } },
-    { name: 'webkit', use: { ...devices['Desktop Safari'], ...desktop, headless: false } },
+    { name: 'firefox', use: { ...devices['Desktop Firefox'], ...desktop, headless } },
+    { name: 'webkit', use: { ...devices['Desktop Safari'], ...desktop, headless } },
   ],
 });
