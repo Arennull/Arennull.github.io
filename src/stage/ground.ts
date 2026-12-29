@@ -3,6 +3,7 @@ import { STRUCTURES, woodland } from '../world/level';
 import { LINES, type Heightfield } from '../world/heightfield';
 import { layered, roadDistance, RUINS, smoothstep, VILLAGE } from '../world/terrain';
 import { ink } from './air';
+import { kind as kindOf, made } from './kinds';
 import { pixels } from './pixels';
 
 /**
@@ -114,7 +115,9 @@ export function makeGround(
   whole.computeVertexNormals();
   whole.setAttribute('aKind', new THREE.BufferAttribute(kind, 3));
 
-  const material = new THREE.MeshStandardMaterial({ roughness: 1, metalness: 0 });
+  const material = made(new THREE.MeshStandardMaterial({ roughness: 1, metalness: 0 }), {
+    glsl: `gKind.x > 0.45 ? ${kindOf('turf')} : gKind.z > 0.5 ? ${kindOf('rock')} : ${kindOf('earth')}`,
+  });
   material.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, {
       uNoise: { value: noise },

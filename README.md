@@ -1,10 +1,10 @@
 # Arennull
 
-Un videojuego medieval en 3D que se juega en el navegador. Este repositorio contiene su primer capítulo, _La baliza de Valdabruma_: entre 10 y 15 minutos, gratis, sin cuentas ni instalación.
+Un videojuego medieval en 3D que se juega en el navegador y se dibuja entero con letras ASCII. Este repositorio contiene su primer capítulo, _La baliza de Valdabruma_: entre 10 y 15 minutos, gratis, sin cuentas ni instalación.
 
 La baliza de la colina lleva tres noches apagada. Su piedra tiene un guardián, y el guardián tiene un nombre que alguien grabó por partes a lo largo del camino. Se le puede vencer o se le puede llamar.
 
-![La aldea de Valdabruma al atardecer](docs/game/evidence/village.jpg)
+![La aldea de Valdabruma de noche, escrita con letras](docs/game/evidence/village.jpg)
 
 ## Jugar en local
 
@@ -36,7 +36,7 @@ TypeScript, Vite, Three.js 0.187 y React solo para menús y textos. Sin servidor
 content/          diálogos, lugares e inscripciones, en español e inglés
 src/game/         reglas puras con tests: misión, diálogo, duelo, guardado
 src/world/        terreno, caminos, obstáculos, movimiento, cámara y animación; sin Three.js
-src/stage/        lo que se ve: terreno, vegetación, agua, edificios, personajes, luz y posproceso
+src/stage/        lo que se ve: terreno, vegetación, agua, edificios, personajes, luz y las letras que lo escriben
 src/engine/       teclado, ratón, mando, sonido y las letras propias de las inscripciones
 src/app/          el juego en marcha: estados, ajustes, guardado y ambiente sonoro
 src/ui/           menús, diario, diálogos e indicadores
@@ -44,6 +44,8 @@ scripts/assets/   descarga, comprobación y preparación de los recursos libres
 e2e/              el capítulo jugado de principio a fin en un navegador de verdad
 docs/game/        decisiones, mediciones, pruebas y estado de la entrega
 ```
+
+La escena se calcula en 3D, con su luna, sus sombras y sus reflejos, y después cada celda de la pantalla elige su letra: por el material, por la luz que recibe y, en los bordes, por la forma. La hierba va aparte, a trazos finos.
 
 La simulación va a 60 pasos por segundo, separada de la imagen: se comporta igual a 30 que a 200 fotogramas.
 

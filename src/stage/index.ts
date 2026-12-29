@@ -10,12 +10,14 @@ import {
   AMBIENT,
   clock,
   dawn,
+  FILL_DIR,
+  FILL_POWER,
   installAir,
   makeNoise,
   makeSky,
+  MOON_DIR,
+  MOON_POWER,
   PALETTE,
-  SUN_DIR,
-  SUN_POWER,
 } from './air';
 import { Buildings, FIRE_HEIGHT, type Lamp } from './buildings';
 import { Director, Late } from './camera';
@@ -24,6 +26,7 @@ import { Beam, Fire } from './fire';
 import { Grass } from './grass';
 import { loadGround, makeGround } from './ground';
 import { Guardian } from './guardian';
+import { installKinds } from './kinds';
 import { Magic } from './magic';
 import { loadModels } from './models';
 import { Body, Repertoire } from './people';
@@ -35,11 +38,9 @@ import { makeWater } from './water';
 import { walker } from './wind';
 
 interface Look {
-  /** Most pixels per point of the screen, and share of them that are drawn. */
-  ratio: number;
-  share: number;
-  samples: number;
-  shade: boolean;
+  /** Most points per point of the screen that the letters have, and that the scene has. */
+  finest: number;
+  detail: number;
   bloom: boolean;
   shadow: number;
   shadowReach: number;
@@ -51,10 +52,8 @@ interface Look {
 }
 const LOOKS: Record<Quality, Look> = {
   low: {
-    ratio: 1,
-    share: 0.75,
-    samples: 0,
-    shade: false,
+    finest: 1,
+    detail: 0.7,
     bloom: false,
     shadow: 1024,
     shadowReach: 55,
@@ -65,10 +64,8 @@ const LOOKS: Record<Quality, Look> = {
     sparks: 0.4,
   },
   normal: {
-    ratio: 1.25,
-    share: 1,
-    samples: 4,
-    shade: true,
+    finest: 2,
+    detail: 1.25,
     bloom: true,
     shadow: 2048,
     shadowReach: 95,
@@ -79,10 +76,8 @@ const LOOKS: Record<Quality, Look> = {
     sparks: 1,
   },
   high: {
-    ratio: 2,
-    share: 1,
-    samples: 4,
-    shade: true,
+    finest: 2,
+    detail: 2,
     bloom: true,
     shadow: 3072,
     shadowReach: 130,
@@ -123,7 +118,7 @@ class Theatre implements Stage {
   private readonly scene = new THREE.Scene();
   private readonly camera = new THREE.PerspectiveCamera(52, 1, 0.12, 1100);
   private readonly fog = new THREE.FogExp2(PALETTE.fog, MIST);
-  private readonly sun = new SunLight(PALETTE.sun, SUN_POWER);
+  private readonly moon = new SunLight(PALETTE.moon, MOON_POWER);
   private readonly sky: THREE.Mesh;
   private readonly noise = makeNoise();
   private readonly post: Post;
@@ -145,6 +140,7 @@ class Theatre implements Stage {
     onLost: () => void,
   ) {
     installAir();
+    installKinds();
     try {
       this.renderer = new THREE.WebGLRenderer({
         canvas,
@@ -160,8 +156,6 @@ class Theatre implements Stage {
     renderer.setPixelRatio(1);
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = THREE.PCFShadowMap;
-    renderer.toneMapping = THREE.AgXToneMapping;
-    renderer.toneMappingExposure = 2.1;
     renderer.info.autoReset = false;
     canvas.addEventListener(
       'webglcontextlost',
@@ -173,16 +167,19 @@ class Theatre implements Stage {
     );
     scene.fog = this.fog;
     scene.add(camera, new THREE.HemisphereLight(PALETTE.above, PALETTE.below, AMBIENT));
-    this.sun.position.copy(SUN_DIR);
-    this.sun.castShadow = true;
-    this.sun.shadow.bias = -0.0004;
-    this.sun.shadow.normalBias = 0.05;
-    this.sun.shadow.radius = 2.2;
+    const fill = new THREE.DirectionalLight(PALETTE.fill, FILL_POWER);
+    fill.position.copy(FILL_DIR);
+    scene.add(fill);
+    this.moon.position.copy(MOON_DIR);
+    this.moon.castShadow = true;
+    this.moon.shadow.bias = -0.0004;
+    this.moon.shadow.normalBias = 0.05;
+    this.moon.shadow.radius = 2.2;
     this.sky = makeSky(this.noise);
-    scene.add(this.sun, this.sky);
+    scene.add(this.moon, this.sky);
     this.lights = Array.from({ length: LIGHTS }, () => new THREE.PointLight(PALETTE.fire, 0, 10));
     scene.add(...this.lights);
-    this.post = new Post(renderer, scene, camera);
+    this.post = new Post(renderer, scene, camera, this.noise);
     this.director = new Director(camera, valley);
   }
 
@@ -500,10 +497,10 @@ class Theatre implements Stage {
   resize(width: number, height: number, ratio: number) {
     if (width < 1 || height < 1) return;
     this.size = { width, height, ratio };
-    const by = Math.min(ratio, this.look.ratio) * this.look.share;
+    const by = Math.min(ratio, this.look.finest);
     const [w, h] = [Math.round(width * by), Math.round(height * by)];
     this.renderer.setSize(w, h, false);
-    this.post.resize(w, h);
+    this.post.resize(w, h, Math.min(1, this.look.detail / by));
     this.camera.aspect = width / height;
     // On a narrow screen the view opens, so the sides are not lost.
     this.camera.fov = width < height ? 66 : 52;
@@ -516,14 +513,14 @@ class Theatre implements Stage {
   }
 
   private applyLook() {
-    const { look, sun, post, world } = this;
-    post.set(look);
-    if (sun.shadow.mapSize.x !== look.shadow) {
-      sun.shadow.map?.dispose();
-      sun.shadow.map = null;
-      sun.shadow.mapSize.set(look.shadow, look.shadow);
+    const { look, moon, post, world } = this;
+    post.glow = look.bloom;
+    if (moon.shadow.mapSize.x !== look.shadow) {
+      moon.shadow.map?.dispose();
+      moon.shadow.map = null;
+      moon.shadow.mapSize.set(look.shadow, look.shadow);
     }
-    sun.shadow.camera.far = look.shadowReach;
+    moon.shadow.camera.far = look.shadowReach;
     this.resize(this.size.width, this.size.height, this.size.ratio);
     world?.plants.set({ near: look.near, shadow: look.shadowReach, low: look.low });
     world?.grass.set({ reach: look.grass, thick: look.thick });
@@ -557,7 +554,7 @@ class Theatre implements Stage {
     this.scene.environment?.dispose();
     this.noise.dispose();
     this.post.dispose();
-    this.sun.dispose();
+    this.moon.dispose();
     this.renderer.dispose();
   }
 }

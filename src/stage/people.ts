@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import type { GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { made } from './kinds';
 import type { Surface } from './surfaces';
 import { CLIPS, type Act, type ClipId, type Half } from '../world/acting';
 
@@ -60,7 +61,7 @@ export class Body {
       o.castShadow = o.receiveShadow = true;
       // Its box is that of the first pose: it would vanish when it lies down.
       o.frustumCulled = false;
-      const material = o.material as THREE.MeshStandardMaterial;
+      const material = made(o.material as THREE.MeshStandardMaterial, 'people');
       if (wool) wear(material, wool);
     });
   }

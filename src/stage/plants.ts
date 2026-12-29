@@ -6,6 +6,7 @@ import { blow, swayInstance } from './wind';
 import { solidGeometry } from './models';
 import { pixels } from './pixels';
 import { growFir, isFir } from './fir';
+import { made } from './kinds';
 import { reliefNormals, type Surfaces } from './surfaces';
 
 interface Look {
@@ -195,14 +196,15 @@ function dress(
 ): [THREE.Material, THREE.Material] {
   const look = LOOKS[source.name];
   if (!look) throw new Error(`nature.glb: ${source.name}`);
+  const is = look.leaf ? 'leaf' : source.name === 'rocks' ? 'rock' : 'wood';
   const material = new THREE.MeshLambertMaterial({
     map: source.map,
     normalMap: look.leaf ? null : source.normalMap,
     color: look.tint,
     side: look.leaf ? THREE.DoubleSide : THREE.FrontSide,
     alphaTest: look.leaf ? 0.4 : 0,
-    alphaToCoverage: look.leaf ?? false,
   });
+  made(material, source.name === 'flowers' ? 'people' : is);
   if (source.map) {
     source.map.anisotropy = 4;
     // The pictures of leaves and rocks are as dark as each one came out: that is evened out.

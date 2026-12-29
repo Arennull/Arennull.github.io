@@ -7,6 +7,7 @@ import type { RubbingId } from '../game/story';
 import { inWorkshop, STRUCTURES, WORKSHOP, type Placed } from '../world/level';
 import type { Heightfield } from '../world/heightfield';
 import { clock, ink, PALETTE } from './air';
+import { made, type Kind } from './kinds';
 import { atRest, solidGeometry } from './models';
 import { clad, type SurfaceId, type Surfaces, type Wear } from './surfaces';
 
@@ -54,11 +55,10 @@ function panelMaterial(id: PanelId, tall: number, glow: { value: number }) {
   );
   picture.flipY = false;
   picture.anisotropy = 8;
-  const material = new THREE.MeshStandardMaterial({
-    color: '#4b4c46',
-    roughness: 0.95,
-    map: picture,
-  });
+  const material = made(
+    new THREE.MeshStandardMaterial({ color: '#4b4c46', roughness: 0.95, map: picture }),
+    'stone',
+  );
   material.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, { uGlow: glow, uTime: clock });
     shader.fragmentShader = shader.fragmentShader
@@ -85,7 +85,7 @@ function panelMaterial(id: PanelId, tall: number, glow: { value: number }) {
 
 /** Glass with a fire behind it, that is never quite still. */
 function glowMaterial(): THREE.Material {
-  const material = new THREE.MeshBasicMaterial({ color: '#ffffff' });
+  const material = made(new THREE.MeshBasicMaterial({ color: '#ffffff' }), 'glow');
   material.onBeforeCompile = (shader) => {
     shader.uniforms.uTime = clock;
     shader.vertexShader = shader.vertexShader
@@ -298,12 +298,23 @@ const STUFF: Record<string, [SurfaceId, Wear]> = {
   iron_orn: ['iron', { scale: 1.4, depth: 0.7, metal: 0.55 }],
 };
 
+/** The letters each stuff is written with; what is not here is stone. */
+const MADE_OF: Partial<Record<string, Kind>> = {
+  wood: 'wood',
+  furniture: 'wood',
+  paint: 'wood',
+  props: 'wood',
+  roof: 'roof',
+  roof_moss: 'roof',
+  vine: 'leaf',
+};
+
 function rested(
   source: THREE.MeshStandardMaterial,
   surfaces: Surfaces,
   noise: THREE.Texture,
 ): THREE.Material {
-  const copy = source.clone();
+  const copy = made(source.clone(), MADE_OF[source.name] ?? 'stone');
   copy.vertexColors = true;
   const stuff = STUFF[source.name];
   if (stuff) return clad(copy, surfaces[stuff[0]], noise, stuff[1]);

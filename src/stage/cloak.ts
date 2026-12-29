@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { carve } from '../engine/letters';
+import { made } from './kinds';
 import type { Body } from './people';
 import type { Surface } from './surfaces';
 
@@ -59,15 +60,18 @@ export class Cloak {
     geometry.setIndex(index);
     this.mesh = new THREE.Mesh(
       geometry,
-      new THREE.MeshStandardMaterial({
-        map: cloth(wool.color.image as ImageBitmap),
-        normalMap: weave(wool.relief),
-        normalScale: new THREE.Vector2(0.8, -0.8),
-        side: THREE.DoubleSide,
-        alphaTest: 0.5,
-        roughness: 1,
-        metalness: 0,
-      }),
+      made(
+        new THREE.MeshStandardMaterial({
+          map: cloth(wool.color.image as ImageBitmap),
+          normalMap: weave(wool.relief),
+          normalScale: new THREE.Vector2(0.8, -0.8),
+          side: THREE.DoubleSide,
+          alphaTest: 0.5,
+          roughness: 1,
+          metalness: 0,
+        }),
+        'cloak',
+      ),
     );
     this.mesh.frustumCulled = false;
     this.mesh.castShadow = this.mesh.receiveShadow = true;

@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { ALPHABET, ATLAS, carveAtlas } from '../engine/letters';
+import { through } from './kinds';
 
 export interface Spark {
   at: THREE.Vector3;
@@ -61,9 +62,7 @@ export class Sparks {
     atlas.generateMipmaps = true;
     atlas.minFilter = THREE.LinearMipmapLinearFilter;
     const material = new THREE.ShaderMaterial({
-      transparent: true,
-      depthWrite: false,
-      blending: light ? THREE.AdditiveBlending : THREE.NormalBlending,
+      ...through(light),
       uniforms: { tLetters: { value: atlas } },
       vertexShader: /* glsl */ `
         attribute vec4 aPlace, aTint;

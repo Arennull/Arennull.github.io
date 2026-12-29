@@ -2,12 +2,14 @@ import * as THREE from 'three';
 import type { Heightfield } from '../world/heightfield';
 import { growGrass, woodland } from '../world/level';
 import { REACH, slope } from '../world/terrain';
-import { ink, SUN_GLSL } from './air';
+import { ink, MOON_GLSL } from './air';
 import { MEADOW } from './ground';
+import { kind, made } from './kinds';
 import { blow } from './wind';
 
 const SIDE = 13;
 const DENSITY = 9;
+const FLOWER = 20;
 
 export interface Meadow {
   /** Metres at which the last blade is seen. */
@@ -16,7 +18,11 @@ export interface Meadow {
   thick: number;
 }
 
-/** A clump of seven blades. `uv.y` is how high along the blade. */
+/**
+ * A clump of seven blades. `uv.y` is how high along the blade; `uv.x` says which of them it is
+ * and, a quarter each, whether it is its left, its middle or its right. The blade has no width
+ * here: it is given one on the screen. From `FLOWER` on, `uv` is the square of a flower.
+ */
 function clump(): THREE.BufferGeometry {
   const positions: number[] = [];
   const uv: number[] = [];
@@ -30,21 +36,27 @@ function clump(): THREE.BufferGeometry {
     const first = positions.length / 3;
     for (let level = 0; level < 4; level++) {
       const t = level / 3;
-      const width = 0.0085 * (1 - t * t * 0.8);
       const reach = out + lean * t * t;
       for (const s of level === 3 ? [0] : [-1, 1]) {
-        positions.push(
-          dx * reach - dz * width * s,
-          height * t * (1 - 0.14 * t),
-          dz * reach + dx * width * s,
-        );
-        uv.push(0, t);
+        positions.push(dx * reach, height * t * (1 - 0.14 * t), dz * reach);
+        uv.push(blade + (s + 1) / 4, t);
       }
     }
     index.push(first, first + 1, first + 2, first + 1, first + 3, first + 2);
     index.push(first + 2, first + 3, first + 4, first + 3, first + 5, first + 4);
     index.push(first + 4, first + 5, first + 6);
   }
+  const flower = positions.length / 3;
+  for (const [x, y] of [
+    [0, 0],
+    [1, 0],
+    [1, 1],
+    [0, 1],
+  ] as const) {
+    positions.push(0, 0.3, 0);
+    uv.push(FLOWER + x, y);
+  }
+  index.push(flower, flower + 1, flower + 2, flower, flower + 2, flower + 3);
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
   geometry.setAttribute(
@@ -71,7 +83,10 @@ export class Grass {
   readonly group = new THREE.Group();
   private readonly cells = new Map<string, Cell | null>();
   private readonly blade = clump();
-  private readonly material = new THREE.MeshLambertMaterial({ side: THREE.DoubleSide });
+  private readonly material = made(new THREE.MeshLambertMaterial({ side: THREE.DoubleSide }), {
+    // Far away a blade is thinner than a point: there the meadow is written with letters.
+    glsl: `vBlade.x > ${FLOWER}.0 - 0.5 ? ${kind('flower')} : vBlade.z > 30.0 ? ${kind('turf')} : ${kind('blade')}`,
+  });
   private readonly reach = { value: 48 };
   private thick = 1;
 
@@ -84,15 +99,21 @@ export class Grass {
       noise,
       'grass',
       /* glsl */ `{
-        float up = uv.y;
+        bool flower = uv.x > ${FLOWER}.0 - 0.5;
+        float up = flower ? 1.0 : uv.y;
         float kind = aLook.y;
         float gone = distance(aRoot.xz, cameraPosition.xz);
-        // It shrinks before it ends, so no edge is seen, and the far blades are wider.
+        // It shrinks before it ends, so no edge is seen.
         float whole = 1.0 - smoothstep(uReach * 0.55, uReach * 0.97, gone);
         float size = aLook.x * whole;
         float tall = kind > 0.5 ? 1.45 : 1.0;
         transformed *= vec3(size, size * tall, size);
-        transformed.xz *= 1.0 + smoothstep(8.0, 40.0, gone) * 1.5;
+        if (!flower) {
+          // As thick as a stroke of a pen, near or far.
+          float turn = floor(uv.x) * 2.4;
+          float thick = (0.0011 * gone + 0.0008) * (1.0 - up * up * 0.7) * step(0.01, whole);
+          transformed.xz += vec2(-sin(turn), cos(turn)) * (fract(uv.x) * 4.0 - 1.0) * thick;
+        }
         float s = sin(aRoot.w), c = cos(aRoot.w);
         transformed.xz = mat2(c, s, -s, c) * transformed.xz;
         vec3 root = aRoot.xyz;
@@ -109,33 +130,52 @@ export class Grass {
         float patchy = texture2D(uNoise, root.xz * 0.06).r;
         vec3 tip = foot * 1.25 + vec3(0.03, 0.026, 0.012) * (0.2 + patchy * 1.6);
         if (kind > 0.5) tip = mix(tip, ${ink('#8f7d58')}, 0.75);
-        vTint = mix(foot * 0.62, tip, smoothstep(0.0, 1.0, up));
+        // Each blade with a light of its own, and all of them dark at the foot.
+        float own = fract(sin(dot(root.xz, vec2(12.9, 78.2)) + floor(uv.x) * 37.0) * 43758.5);
+        vTint = mix(foot * 0.25, tip * (0.45 + own * own * 1.5), smoothstep(0.0, 0.8, up));
         vUpward = up;
+        vBlade = vec3(uv, gone);
+        if (flower) {
+          float grown = step(0.93, fract(root.x * 7.13 + root.z * 3.71)) * step(aLook.w, 0.4) * whole * step(gone, 24.0);
+          vec2 at = (vec2(uv.x - ${FLOWER}.0, uv.y) - 0.5) * 0.05 * max(1.0, gone * 0.11) * grown;
+          transformed += vec3(viewMatrix[0][0], viewMatrix[1][0], viewMatrix[2][0]) * at.x
+                       + vec3(viewMatrix[0][1], viewMatrix[1][1], viewMatrix[2][1]) * at.y;
+          vTint = ${ink('#dfe6ff', 0.8)};
+        }
       }`,
       (shader) => {
         Object.assign(shader.uniforms, { uReach: this.reach });
         shader.vertexShader = shader.vertexShader.replace(
           'vec3 breeze(',
           `attribute vec4 aRoot;\nattribute vec4 aLook;\nuniform vec3 uWalker;\nuniform float uReach;
-          varying vec3 vTint;\nvarying float vUpward;\n${MEADOW}\nvec3 breeze(`,
+          varying vec3 vTint;\nvarying vec3 vBlade;\nvarying float vUpward;\n${MEADOW}\nvec3 breeze(`,
         );
         shader.fragmentShader = shader.fragmentShader
           .replace(
             '#include <common>',
-            '#include <common>\nvarying vec3 vTint;\nvarying float vUpward;',
+            '#include <common>\nvarying vec3 vTint;\nvarying vec3 vBlade;\nvarying float vUpward;',
           )
-          .replace('#include <map_fragment>', 'diffuseColor.rgb = vTint;')
+          .replace(
+            '#include <map_fragment>',
+            /* glsl */ `diffuseColor.rgb = vTint;
+            if (vBlade.x > ${FLOWER}.0 - 0.5) {
+              // An asterisk.
+              vec2 q = vec2(vBlade.x - ${FLOWER}.5, vBlade.y - 0.5) * 2.0;
+              float turn = mod(atan(q.y, q.x) + 0.5236, 1.0472) - 0.5236;
+              if (abs(sin(turn)) * length(q) > 0.17 || length(q) > 1.0) discard;
+            }`,
+          )
           .replace(
             '#include <normal_fragment_begin>',
             'vec3 normal = normalize(vNormal);\nvec3 nonPerturbedNormal = normal;',
           )
-          // Against the sun a blade shines through.
+          // Against the moon a blade shines through.
           .replace(
             '#include <emissivemap_fragment>',
             /* glsl */ `#include <emissivemap_fragment>
             {
               vec3 look = normalize(vAirWorld - cameraPosition);
-              float against = pow(max(dot(look, ${SUN_GLSL}), 0.0), 3.0);
+              float against = pow(max(dot(look, ${MOON_GLSL}), 0.0), 3.0);
               totalEmissiveRadiance += vTint * vUpward * (0.01 + against * 0.4);
             }`,
           );

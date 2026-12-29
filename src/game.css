@@ -2,7 +2,7 @@
   --bone: #efe6d3;
   --dim: #c3bba9;
   --ember: #f0b872;
-  --ink: #12161a;
+  --ink: #0b0a16;
   --blood: #b8513f;
   --moss: #9aa874;
   --text: 1;
@@ -91,8 +91,8 @@ kbd {
   overflow: auto;
   background: linear-gradient(
     90deg,
-    rgb(14 18 22 / 0.74),
-    rgb(14 18 22 / 0.28) 42%,
+    rgb(11 10 22 / 0.74),
+    rgb(11 10 22 / 0.28) 42%,
     transparent 66%
   );
 }
@@ -203,7 +203,7 @@ progress::-moz-progress-bar {
   gap: 1.3rem;
   padding: clamp(1.2rem, 6vh, 5rem) clamp(1.5rem, 8vw, 9rem);
   overflow: auto;
-  background: linear-gradient(90deg, rgb(14 18 22 / 0.93), rgb(14 18 22 / 0.8));
+  background: linear-gradient(90deg, rgb(11 10 22 / 0.93), rgb(11 10 22 / 0.8));
   animation: rise 0.35s ease-out;
 }
 .sheet > h2 {
@@ -496,7 +496,7 @@ input[type='checkbox'] {
   gap: 0.6rem;
   padding: 7rem 1.5rem clamp(1.6rem, 6vh, 4rem);
   text-align: center;
-  background: linear-gradient(transparent, rgb(12 15 18 / 0.78) 38%, rgb(12 15 18 / 0.9));
+  background: linear-gradient(transparent, rgb(10 9 20 / 0.78) 38%, rgb(10 9 20 / 0.9));
 }
 .talk h2 {
   font: 500 1.9rem / 1 var(--title);
@@ -596,7 +596,7 @@ input[type='checkbox'] {
   position: absolute;
   inset: 0;
   pointer-events: none;
-  background: #0b0d10;
+  background: #08070f;
   opacity: 0;
   transition: opacity 1.4s;
 }

@@ -1,121 +1,74 @@
 import * as THREE from 'three';
 import { FullScreenQuad } from 'three/examples/jsm/postprocessing/Pass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
+import { clock } from './air';
+import { buildShapeTable, drawAtlas, measureCoverage, TABLE_SIDE } from './glyphs';
+import { gains, inks, KINDS, letterTexels, STEPS, WAYS } from './kinds';
+import { walker } from './wind';
+import { PRINT, WRITE } from './writing';
 
-const VERTEX =
-  'varying vec2 vUv;\nvoid main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }';
+const VERTEX = 'void main() { gl_Position = vec4(position.xy, 0.0, 1.0); }';
 
-/** Shade where things meet, from depth alone and at half the size. */
-const SHADE = /* glsl */ `
-uniform sampler2D tDepth;
-uniform vec2 uTexel;
-uniform mat4 uInverse;
-uniform float uFocal;
-uniform float uAspect;
-varying vec2 vUv;
-vec3 viewAt(vec2 uv) {
-  vec4 p = uInverse * vec4(uv * 2.0 - 1.0, textureLod(tDepth, uv, 0.0).x * 2.0 - 1.0, 1.0);
-  return p.xyz / p.w;
-}
-void main() {
-  vec3 p = viewAt(vUv);
-  float dist = -p.z;
-  if (dist > 90.0) { gl_FragColor = vec4(1.0, dist, 0.0, 1.0); return; }
-  vec3 r = viewAt(vUv + vec2(uTexel.x, 0.0)) - p, l = p - viewAt(vUv - vec2(uTexel.x, 0.0));
-  vec3 t = viewAt(vUv + vec2(0.0, uTexel.y)) - p, b = p - viewAt(vUv - vec2(0.0, uTexel.y));
-  vec3 n = normalize(cross(abs(r.z) < abs(l.z) ? r : l, abs(t.z) < abs(b.z) ? t : b));
-  const float RADIUS = 0.8;
-  float spread = min(RADIUS * uFocal / dist * 0.5, 0.12);
-  float angle = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) * 6.2831853;
-  float sum = 0.0;
-  for (int i = 0; i < 12; i++) {
-    float f = (float(i) + 0.6) / 12.0;
-    float a = angle + float(i) * 2.399963;
-    vec3 v = viewAt(vUv + vec2(cos(a) / uAspect, sin(a)) * spread * f) - p;
-    float d2 = dot(v, v);
-    sum += max(dot(v, n) - 0.03 - dist * 0.002, 0.0) / (d2 + 0.08) * step(d2, RADIUS * RADIUS * 2.5);
-  }
-  float shade = clamp(1.0 - sum * 0.21, 0.0, 1.0);
-  gl_FragColor = vec4(mix(shade, 1.0, smoothstep(45.0, 90.0, dist)), dist, 0.0, 1.0);
-}`;
-
-const BLUR = /* glsl */ `
-uniform sampler2D tShade;
-uniform vec2 uStep;
-varying vec2 vUv;
-void main() {
-  vec2 c = texture2D(tShade, vUv).xy;
-  float sum = c.x, total = 1.0;
-  for (int i = -3; i <= 3; i++) {
-    if (i == 0) continue;
-    vec2 s = texture2D(tShade, vUv + uStep * float(i)).xy;
-    float w = max(0.0, 1.0 - abs(s.y - c.y) / (0.04 * c.y + 0.1)) * (1.0 - abs(float(i)) * 0.2);
-    sum += s.x * w;
-    total += w;
-  }
-  gl_FragColor = vec4(sum / total, c.y, 0.0, 1.0);
-}`;
-
-const JOIN = /* glsl */ `
+/** The last touch: the edges of the eye, the wounds, and the colours of the screen. */
+const FINISH = /* glsl */ `
+precision highp float;
+layout(location = 0) out vec4 outColor;
 uniform sampler2D tColor;
-uniform sampler2D tShade;
-uniform float uShade;
-varying vec2 vUv;
-void main() {
-  vec3 c = texture2D(tColor, vUv).rgb;
-  // One pixel that is not a number would blacken everything once the glow spreads it.
-  if (!(dot(c, vec3(1.0)) < 1e5)) c = vec3(0.0);
-  // What shines keeps shining; the shade bites into the dim.
-  float bright = smoothstep(0.8, 2.0, max(c.r, max(c.g, c.b)));
-  float shade = mix(1.0, texture2D(tShade, vUv).x, uShade);
-  gl_FragColor = vec4(c * mix(shade, 1.0, bright), 1.0);
-}`;
-
-const GRADE = /* glsl */ `
-uniform sampler2D tColor;
+uniform vec2 uCanvas;
 uniform float uHurt;
-varying vec2 vUv;
 void main() {
-  gl_FragColor = vec4(texture2D(tColor, vUv).rgb, 1.0);
-  #include <tonemapping_fragment>
-  #include <colorspace_fragment>
-  vec3 c = gl_FragColor.rgb;
-  float luma = dot(c, vec3(0.2126, 0.7152, 0.0722));
-  // Greens and blues fade; what burns keeps its colour.
-  float warm = smoothstep(0.16, 0.45, c.r - max(c.g * 0.92, c.b));
-  c = mix(vec3(luma), c, mix(0.95, 1.2, warm) - uHurt * 0.4);
-  // Cold in the shadows, straw in the light.
-  c += mix(vec3(-0.012, 0.0, 0.014), vec3(0.016, 0.006, -0.016), smoothstep(0.1, 0.7, luma));
-  c = clamp(c, 0.0, 1.0);
-  c = mix(c, c * c * (3.0 - 2.0 * c), 0.6);
-  vec2 v = vUv - 0.5;
+  vec3 c = clamp(texelFetch(tColor, ivec2(gl_FragCoord.xy), 0).rgb, 0.0, 1.0);
+  c = linearToOutputTexel(vec4(c, 1.0)).rgb;
+  c = mix(c, vec3(dot(c, vec3(0.2126, 0.7152, 0.0722))), uHurt * 0.4);
+  vec2 v = gl_FragCoord.xy / uCanvas - 0.5;
   float edge = dot(v, v);
-  c *= 1.0 - edge * 0.6;
+  c *= 1.0 - edge * 0.5;
   c = mix(c, vec3(0.3, 0.06, 0.05), uHurt * smoothstep(0.16, 0.5, edge) * 0.65);
-  c += (fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453) - 0.5) / 255.0;
-  gl_FragColor = vec4(c, 1.0);
+  outColor = vec4(c, 1.0);
 }`;
 
-export interface PostLook {
-  samples: number;
-  shade: boolean;
-  bloom: boolean;
+/** Lines of letters on the screen, whatever its size, and the least points one can have. */
+const ROWS = 82;
+const LEAST = 10;
+
+function table(data: Uint8Array, width: number, height: number) {
+  const texture = new THREE.DataTexture(data, width, height, THREE.RedFormat);
+  texture.unpackAlignment = 1;
+  texture.needsUpdate = true;
+  return texture;
 }
 
-/** From the scene to the screen: shade, glow and colour. */
+/** From the scene to the screen: it is written with letters, and what burns glows. */
 export class Post {
-  private full: THREE.WebGLRenderTarget;
-  private readonly joined: THREE.WebGLRenderTarget;
-  private readonly halves: [THREE.WebGLRenderTarget, THREE.WebGLRenderTarget];
-  private readonly shade: THREE.ShaderMaterial;
-  private readonly blur: THREE.ShaderMaterial;
-  private readonly join: THREE.ShaderMaterial;
-  private readonly grade: THREE.ShaderMaterial;
+  private readonly full = new THREE.WebGLRenderTarget(1, 1, {
+    type: THREE.HalfFloatType,
+    minFilter: THREE.NearestFilter,
+    magFilter: THREE.NearestFilter,
+    depthTexture: new THREE.DepthTexture(1, 1),
+  });
+  /** One point for each letter: its ink and which one it is, and what lies under it. */
+  private readonly cells = new THREE.WebGLRenderTarget(1, 1, {
+    type: THREE.HalfFloatType,
+    minFilter: THREE.NearestFilter,
+    magFilter: THREE.NearestFilter,
+    depthBuffer: false,
+    count: 2,
+  });
+  private readonly page = new THREE.WebGLRenderTarget(1, 1, {
+    type: THREE.HalfFloatType,
+    depthBuffer: false,
+  });
+  private readonly shapes = table(buildShapeTable(measureCoverage()), TABLE_SIDE, TABLE_SIDE);
+  private readonly letters = table(letterTexels(), STEPS, KINDS.length * WAYS);
+  private atlas: THREE.CanvasTexture | null = null;
+  private readonly cell = new THREE.Vector2();
+  private readonly write: THREE.ShaderMaterial;
+  private readonly print: THREE.ShaderMaterial;
+  private readonly finish: THREE.ShaderMaterial;
   private readonly quad = new FullScreenQuad();
-  private readonly bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), 0.26, 0.7, 1.1);
-  private readonly texel = new THREE.Vector2();
-  private size = { width: 1, height: 1 };
-  private look: PostLook = { samples: 4, shade: true, bloom: true };
+  private readonly bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), 0.42, 0.55, 0.95);
+  /** Whether what burns lights the air round it. */
+  glow = true;
   /** From 0 to 1: how badly the traveller is doing. */
   hurt = 0;
 
@@ -123,70 +76,72 @@ export class Post {
     private readonly renderer: THREE.WebGLRenderer,
     private readonly scene: THREE.Scene,
     private readonly camera: THREE.PerspectiveCamera,
+    noise: THREE.Texture,
   ) {
-    this.full = this.canvas(4);
-    this.joined = new THREE.WebGLRenderTarget(1, 1, {
-      type: THREE.HalfFloatType,
-      depthBuffer: false,
-    });
-    const half = () =>
-      new THREE.WebGLRenderTarget(1, 1, {
-        type: THREE.HalfFloatType,
-        format: THREE.RGFormat,
-        depthBuffer: false,
-      });
-    this.halves = [half(), half()];
     const pass = (fragmentShader: string, uniforms: Record<string, THREE.IUniform>) =>
       new THREE.ShaderMaterial({
+        glslVersion: THREE.GLSL3,
         vertexShader: VERTEX,
         fragmentShader,
         uniforms,
         depthTest: false,
         depthWrite: false,
+        blending: THREE.NoBlending,
       });
-    this.shade = pass(SHADE, {
-      tDepth: { value: null },
-      uTexel: { value: new THREE.Vector2() },
+    const [ink, paper] = this.cells.textures;
+    const [uInks, uGains] = [{ value: inks() }, { value: gains() }];
+    const tColor = { value: this.full.texture };
+    const uCanvas = { value: new THREE.Vector2() };
+    this.write = pass(WRITE, {
+      uInks,
+      uGains,
+      tColor,
+      tDepth: { value: this.full.depthTexture },
+      tShapes: { value: this.shapes },
+      tLetters: { value: this.letters },
+      uNoise: { value: noise },
+      uStep: { value: new THREE.Vector2() },
+      uReach: { value: new THREE.Vector2(camera.near, camera.far) },
       uInverse: { value: camera.projectionMatrixInverse },
-      uFocal: { value: 1 },
-      uAspect: { value: 1 },
+      uWorld: { value: camera.matrixWorld },
+      uToScreen: { value: new THREE.Matrix4() },
+      uWalker: walker,
+      uTime: clock,
     });
-    this.blur = pass(BLUR, { tShade: { value: null }, uStep: { value: new THREE.Vector2() } });
-    this.join = pass(JOIN, {
-      tColor: { value: null },
-      tShade: { value: this.halves[0].texture },
-      uShade: { value: 0.92 },
+    this.print = pass(PRINT, {
+      uInks,
+      uGains,
+      tColor,
+      tInk: { value: ink },
+      tPaper: { value: paper },
+      tAtlas: { value: null },
+      uCell: { value: this.cell },
+      uCanvas,
     });
-    this.grade = pass(GRADE, { tColor: { value: this.joined.texture }, uHurt: { value: 0 } });
+    this.finish = pass(FINISH, {
+      tColor: { value: this.page.texture },
+      uCanvas,
+      uHurt: { value: 0 },
+    });
   }
 
-  private canvas(samples: number) {
-    return new THREE.WebGLRenderTarget(1, 1, {
-      type: THREE.HalfFloatType,
-      samples,
-      depthTexture: new THREE.DepthTexture(1, 1),
-    });
-  }
-
-  set(look: PostLook) {
-    if (look.samples !== this.look.samples) {
-      this.full.depthTexture?.dispose();
-      this.full.dispose();
-      this.full = this.canvas(look.samples);
-      this.full.setSize(this.size.width, this.size.height);
-    }
-    this.look = look;
-  }
-
-  resize(width: number, height: number) {
-    this.size = { width, height };
-    this.full.setSize(width, height);
-    this.joined.setSize(width, height);
-    const [w, h] = [Math.ceil(width / 2), Math.ceil(height / 2)];
-    for (const half of this.halves) half.setSize(w, h);
+  /** `share` is how much finer or coarser the scene is drawn than the letters. */
+  resize(width: number, height: number, share: number) {
+    this.full.setSize(Math.round(width * share), Math.round(height * share));
+    this.page.setSize(width, height);
     this.bloom.setSize(width, height);
-    this.texel.set(1 / w, 1 / h);
-    (this.shade.uniforms.uTexel!.value as THREE.Vector2).set(1 / width, 1 / height);
+    const tall = Math.max(LEAST, Math.round(height / ROWS));
+    const wide = Math.round(tall * 0.62);
+    this.cells.setSize(Math.ceil(width / wide), Math.ceil(height / tall));
+    (this.write.uniforms.uStep!.value as THREE.Vector2).set(wide / width, tall / height);
+    (this.print.uniforms.uCanvas!.value as THREE.Vector2).set(width, height);
+    if (this.cell.x === wide && this.cell.y === tall) return;
+    this.cell.set(wide, tall);
+    this.atlas?.dispose();
+    this.atlas = new THREE.CanvasTexture(drawAtlas(wide, tall));
+    this.atlas.minFilter = this.atlas.magFilter = THREE.NearestFilter;
+    this.atlas.generateMipmaps = false;
+    this.print.uniforms.tAtlas!.value = this.atlas;
   }
 
   private pass(material: THREE.ShaderMaterial, to: THREE.WebGLRenderTarget | null) {
@@ -205,34 +160,26 @@ export class Post {
   }
 
   render() {
-    const { renderer, camera, halves, blur, shade, look } = this;
+    const { renderer, camera, page } = this;
     renderer.setRenderTarget(this.full);
     renderer.render(this.scene, camera);
-    if (look.shade) {
-      shade.uniforms.tDepth!.value = this.full.depthTexture;
-      shade.uniforms.uFocal!.value = camera.projectionMatrix.elements[5];
-      shade.uniforms.uAspect!.value = camera.aspect;
-      this.pass(shade, halves[0]);
-      const step = blur.uniforms.uStep!.value as THREE.Vector2;
-      blur.uniforms.tShade!.value = halves[0].texture;
-      step.set(this.texel.x, 0);
-      this.pass(blur, halves[1]);
-      blur.uniforms.tShade!.value = halves[1].texture;
-      step.set(0, this.texel.y);
-      this.pass(blur, halves[0]);
-    }
-    this.join.uniforms.tColor!.value = this.full.texture;
-    this.join.uniforms.uShade!.value = look.shade ? 0.92 : 0;
-    this.pass(this.join, this.joined);
+    (this.write.uniforms.uToScreen!.value as THREE.Matrix4).multiplyMatrices(
+      camera.projectionMatrix,
+      camera.matrixWorldInverse,
+    );
+    this.pass(this.write, this.cells);
+    this.pass(this.print, page);
     // It adds itself on top of what it is given.
-    if (look.bloom) this.bloom.render(renderer, this.joined, this.joined, 0, false);
-    this.grade.uniforms.uHurt!.value = this.hurt;
-    this.pass(this.grade, null);
+    if (this.glow) this.bloom.render(renderer, page, page, 0, false);
+    this.finish.uniforms.uHurt!.value = this.hurt;
+    this.pass(this.finish, null);
   }
 
   dispose() {
-    for (const target of [this.full, this.joined, ...this.halves]) target.dispose();
-    for (const material of [this.shade, this.blur, this.join, this.grade]) material.dispose();
+    this.full.depthTexture?.dispose();
+    for (const target of [this.full, this.cells, this.page]) target.dispose();
+    for (const material of [this.write, this.print, this.finish]) material.dispose();
+    for (const texture of [this.shapes, this.letters, this.atlas]) texture?.dispose();
     this.bloom.dispose();
     this.quad.dispose();
   }

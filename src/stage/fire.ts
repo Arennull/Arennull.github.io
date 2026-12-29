@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { clock, ink } from './air';
+import { through } from './kinds';
 
 /** A fire: a sheet that always faces the eye, and in it tongues that rise. */
 export class Fire {
@@ -11,10 +12,8 @@ export class Fire {
     this.mesh = new THREE.Mesh(
       geometry,
       new THREE.ShaderMaterial({
-        transparent: true,
-        depthWrite: false,
+        ...through(true),
         side: THREE.DoubleSide,
-        blending: THREE.AdditiveBlending,
         uniforms: {
           uNoise: { value: noise },
           uTime: clock,
@@ -68,10 +67,8 @@ export class Beam {
       .translate(0, length / 2, 0)
       .rotateX(Math.PI / 2);
     const material = new THREE.ShaderMaterial({
-      transparent: true,
-      depthWrite: false,
+      ...through(true),
       side: THREE.BackSide,
-      blending: THREE.AdditiveBlending,
       uniforms: { uPower: this.power },
       vertexShader: /* glsl */ `
         varying vec3 vSeen, vFrom, vAxis;
